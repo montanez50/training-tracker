@@ -20,7 +20,7 @@ export type ExerciseLog = {
 };
 export type Draft = {
   localDate: string; routineWeekday: Weekday; exerciseId: string; plannedSets: number; unit: WeightUnit;
-  rows: { weightText: string; repsText: string }[]; baseLogUpdatedAt: number | null; updatedAt: number;
+  rows: { weightText: string; repsText: string }[]; baseLogUpdatedAt: number | null; updatedAt: number; revision?: string;
 };
 export type AppState = {
   key: 'main'; keepAwake: boolean; dataGeneration: string;

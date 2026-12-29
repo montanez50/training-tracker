@@ -1,6 +1,6 @@
 # Training Tracker
 
-An offline-first gym routine planner for mobile browsers. The interface is in Spanish. This release includes the installable shell and local weekday routines, not set entry or camera capture.
+An offline-first gym tracker for mobile browsers. The interface is in Spanish. This release includes local weekday routines, set logging, corrections, and recent exercise history. Camera capture, rest controls, and backups are not implemented yet.
 
 ## Run locally
 
@@ -21,6 +21,12 @@ npm run preview
 ```
 
 Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop the preview and open `/settings` or reload `/`. Use the same origin so the browser can reach its local service worker and IndexedDB. Choose another test port with `PORT=4174 npm run preview`; browser storage is separate for each port.
+
+## Verify set logging
+
+1. Add an exercise, choose **Registrar**, and enter a weight (including `0` for an unloaded set). Close the sheet and reopen it to check the draft.
+2. Use **Aplicar a todas** to copy a series, or remove unrecorded rows and explicitly confirm a short session.
+3. Choose **Revisar** after completion to correct the same session. Earlier sessions and their exact sets appear in **Sesiones recientes**. Comparison uses the heaviest set first, then reps; it is not a total-volume score.
 
 ## Static hosting
 

@@ -4,10 +4,14 @@
   import { onMount, tick } from 'svelte';
   import { createDatabase } from '$lib/db/schema';
   import { createRoutineRepository, type RoutineRow } from '$lib/db/routines';
+  import { createLoggerRepository, type LoggerKey, type LoggerSession } from '$lib/db/logger';
   import { localDay } from '$lib/domain/workout-date';
   import type { Exercise, ExerciseDetails, Targets, Weekday } from '$lib/domain/types';
   import ExerciseEditor from '$lib/features/routine/ExerciseEditor.svelte';
   import ExerciseRow from '$lib/features/routine/ExerciseRow.svelte';
+  import { exerciseLabel } from '$lib/features/routine/labels';
+  import LoggerSheet from '$lib/features/logger/LoggerSheet.svelte';
+  import { describeDate } from '$lib/features/logger/labels';
 
   const weekdays = [
     { value: 1, short: 'Lun', name: 'Lunes' }, { value: 2, short: 'Mar', name: 'Martes' },
@@ -26,10 +30,15 @@
   let retry = $state(0);
   let feedback = $state('');
   let editor = $state<{ mode: 'create' | 'assign' | 'edit'; existing: RoutineRow | null } | null>(null);
+  let loggerSession = $state<LoggerSession | null>(null);
+  let loggerOpening = $state(false);
+  let loggerError = $state('');
+  let pastDrafts = $state<{ key: LoggerKey; exercise: Exercise }[]>([]);
   let trigger: HTMLElement | null = null;
 
   const db = browser ? createDatabase() : null;
   const routines = db && createRoutineRepository(db);
+  const logger = db && createLoggerRepository(db);
   const choices = $derived(library.filter((exercise) => !rows.some((row) => row.exercise.id === exercise.id)));
   const dayName = $derived(weekdays[selected - 1].name);
 
@@ -50,6 +59,16 @@
         loaded = true;
       },
       error: () => { failed = true; }
+    });
+    return () => subscription.unsubscribe();
+  });
+
+  $effect(() => {
+    if (!logger) return;
+    const date = today.date;
+    const subscription = liveQuery(() => logger.olderDrafts(date)).subscribe({
+      next: (drafts) => { pastDrafts = drafts; },
+      error: () => { loggerError = 'No se pudieron consultar los borradores anteriores.'; }
     });
     return () => subscription.unsubscribe();
   });
@@ -85,12 +104,37 @@
     editor = { mode, existing };
   }
 
-  async function close(message = '') {
-    editor = null;
+  async function openLogger(key: LoggerKey) {
+    if (!logger || loggerOpening || editor || loggerSession) return;
+    trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    loggerOpening = true;
+    loggerError = '';
+    feedback = '';
+    try {
+      loggerSession = await logger.read(key);
+    } catch {
+      loggerError = 'No se pudo abrir el registro. Vuelve a intentarlo desde la rutina.';
+    } finally {
+      loggerOpening = false;
+    }
+  }
+
+  async function closeLogger(message = '') {
+    loggerSession = null;
     feedback = message;
+    await restoreFocus();
+  }
+
+  async function restoreFocus() {
     await tick();
     if (trigger?.isConnected && !(trigger instanceof HTMLButtonElement && trigger.disabled)) trigger.focus();
     else document.getElementById('add-exercise')?.focus();
+  }
+
+  async function close(message = '') {
+    editor = null;
+    feedback = message;
+    await restoreFocus();
   }
 
   async function save(input: { exerciseId: string; details: ExerciseDetails; targets: Targets }) {
@@ -127,7 +171,7 @@
   <div class="day-switcher" role="group" aria-label="Día de la rutina">
     {#each weekdays as day (day.value)}
       <button class="control secondary day" type="button" aria-label={day.name}
-        aria-pressed={selected === day.value} disabled={Boolean(editor)}
+        aria-pressed={selected === day.value} disabled={Boolean(editor) || loggerOpening}
         onclick={() => { selected = day.value; feedback = ''; }}>
         {day.short}
       </button>
@@ -138,10 +182,10 @@
     <h2 class="text-exercise font-semibold">{dayName}</h2>
     {#if loaded && !failed}
       <div class="flex flex-wrap gap-2">
-        <button id="add-exercise" class="control primary" type="button" disabled={Boolean(editor)}
+        <button id="add-exercise" class="control primary" type="button" disabled={Boolean(editor) || loggerOpening}
           onclick={() => open('create')}>Añadir ejercicio</button>
         {#if choices.length || editor?.mode === 'assign'}
-          <button class="control secondary" type="button" disabled={Boolean(editor)}
+          <button class="control secondary" type="button" disabled={Boolean(editor) || loggerOpening}
             onclick={() => open('assign')}>Elegir existente</button>
         {/if}
       </div>
@@ -149,6 +193,8 @@
   </div>
 
   <p class="text-supporting text-muted-ink" role="status">{feedback}</p>
+  {#if loggerOpening}<p class="text-supporting text-muted-ink" role="status">Abriendo registro…</p>{/if}
+  {#if loggerError}<p class="text-supporting text-danger" role="alert">{loggerError}</p>{/if}
   {#if failed}
     <p role="alert" class="mb-2 text-danger">No se pudo abrir la rutina. Comprueba que el navegador permita guardar datos en este dispositivo.</p>
     <button class="control secondary" type="button" onclick={() => { retry++; }}>Volver a intentar</button>
@@ -167,11 +213,32 @@
   {#if loaded && !failed && rows.length}
     <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="mt-3 grid gap-2">
       {#each rows as row (row.exercise.id)}
-        <ExerciseRow {row} disabled={Boolean(editor)} edit={() => open('edit', row)} />
+        <ExerciseRow {row} disabled={Boolean(editor) || loggerOpening} edit={() => open('edit', row)}
+          log={() => void openLogger({ localDate: today.date, routineWeekday: selected, exerciseId: row.exercise.id })} />
       {/each}
     </ul>
   {/if}
 </section>
+
+{#if pastDrafts.length}
+  <details class="mt-4 rounded-sheet border border-outline bg-slate-sheet px-3">
+    <summary class="min-h-12 cursor-pointer py-3 font-semibold">Borradores de otras fechas ({pastDrafts.length})</summary>
+    <ul class="grid gap-2 pb-3">
+      {#each pastDrafts as draft (`${draft.key.localDate}/${draft.key.routineWeekday}/${draft.key.exerciseId}`)}
+        <li>
+          <button type="button" class="control secondary text-start" disabled={Boolean(editor) || loggerOpening}
+            onclick={() => void openLogger(draft.key)}>
+            {exerciseLabel(draft.exercise)} · {describeDate(draft.key.localDate)} · {weekdays[draft.key.routineWeekday - 1].name}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </details>
+{/if}
+
+{#if loggerSession && logger}
+  <LoggerSheet session={loggerSession} repository={logger} close={(message) => void closeLogger(message)} />
+{/if}
 
 <style>
   .day-switcher {
