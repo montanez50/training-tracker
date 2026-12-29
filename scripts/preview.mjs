@@ -7,7 +7,7 @@ import { extname } from 'node:path';
 const output = new URL('../build/', import.meta.url);
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png'
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2'
 };
 const port = Number(process.env.PORT ?? 4173);
 

@@ -24,9 +24,18 @@ Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop t
 
 ## Verify set logging
 
-1. Add an exercise, choose **Registrar**, and enter a weight (including `0` for an unloaded set). Close the sheet and reopen it to check the draft.
+1. Add an exercise, tap its row, and enter a weight (including `0` for an unloaded set). Close the sheet and reopen it to check the draft. Long setup notes are available under **Notas de la máquina**.
 2. Use **Aplicar a todas** to copy a series, or remove unrecorded rows and explicitly confirm a short session.
 3. Choose **Revisar** after completion to correct the same session. Earlier sessions and their exact sets appear in **Sesiones recientes**. Comparison uses the heaviest set first, then reps; it is not a total-volume score.
+
+With a running production preview and a local Playwright driver and Chromium installation, the responsive logger checks can be run separately:
+
+```sh
+TRACKER_PREVIEW_URL=http://127.0.0.1:4173 \
+TRACKER_BROWSER_DRIVER=/absolute/path/to/playwright-core/index.mjs \
+TRACKER_CHROMIUM=/absolute/path/to/chromium \
+node --test tests/integration/mobile-logger.browser.mjs
+```
 
 ## Exercise photos
 
@@ -34,7 +43,7 @@ Use **Tomar foto** or **Elegir foto** when editing an exercise. If the browser d
 
 ## Rest controls
 
-Choose **60 s**, **90 s**, or **120 s** to start or replace the only active timer. **Detener** clears it. The timer uses a saved deadline, so navigation and reopening do not reset it. An expired timer shows **Descanso terminado** after reopening; do not rely on background vibration.
+Choose **60 s**, **90 s**, or **120 s** to start the timer. Open **Cambiar duración** to replace an active timer, or choose **Detener** to clear it. The timer uses a saved deadline, so navigation and reopening do not reset it. An expired timer shows **Descanso terminado** after reopening; do not rely on background vibration.
 
 **Mantener pantalla encendida** saves a preference, not a guarantee. Its status shows whether the browser actually holds the lock. Recording sets does not require vibration or Wake Lock support.
 
@@ -49,3 +58,5 @@ Choose **Restaurar JSON** to validate a copy and compare its counts with your cu
 Serve `build/` at the root of an HTTPS origin. Serve `/200.html` as an ordinary file and rewrite navigation to `/` and `/settings` to that file when no asset matches. Do not rewrite missing JS, CSS, or worker assets to HTML. Serve `sw.js` with revalidation rather than a long-lived cache.
 
 See [PRODUCT.md](PRODUCT.md) for scope and [DESIGN.md](DESIGN.md) for the theme.
+
+The bundled Montserrat display face is served and precached locally; its license is in `static/fonts/LICENSE-Montserrat.txt`.

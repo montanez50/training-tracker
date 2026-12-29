@@ -34,6 +34,7 @@
   let editor = $state<{ mode: 'create' | 'assign' | 'edit'; existing: RoutineRow | null } | null>(null);
   let loggerSession = $state<LoggerSession | null>(null);
   let loggerOpening = $state(false);
+  let loggerOrigin = $state<DOMRect | undefined>();
   let loggerError = $state('');
   let pastDrafts = $state<{ key: LoggerKey; exercise: Exercise }[]>([]);
   let trigger: HTMLElement | null = null;
@@ -44,6 +45,7 @@
   const logger = db && createLoggerRepository(db, generation);
   const choices = $derived(library.filter((exercise) => !rows.some((row) => row.exercise.id === exercise.id)));
   const dayName = $derived(weekdays[selected - 1].name);
+  const nextExerciseId = $derived(rows.find((row) => !row.completed)?.exercise.id);
 
   $effect(() => {
     const weekday = selected;
@@ -107,12 +109,13 @@
     editor = { mode, existing };
   }
 
-  async function openLogger(key: LoggerKey) {
+  async function openLogger(key: LoggerKey, origin?: DOMRect) {
     if (!logger || loggerOpening || editor || loggerSession) return;
     trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     loggerOpening = true;
     loggerError = '';
     feedback = '';
+    loggerOrigin = origin;
     try {
       loggerSession = await logger.read(key);
     } catch {
@@ -174,10 +177,9 @@
 </section>
 
 <section aria-labelledby="routine-heading">
-  <h2 id="routine-heading" class="text-exercise font-semibold">Rutina semanal</h2>
   <div class="day-switcher" role="group" aria-label="Día de la rutina">
     {#each weekdays as day (day.value)}
-      <button class="control secondary day" type="button" aria-label={day.name}
+      <button class="control quiet day" type="button" aria-label={day.name}
         aria-pressed={selected === day.value} disabled={Boolean(editor) || loggerOpening}
         onclick={() => { selected = day.value; feedback = ''; }}>
         {day.short}
@@ -186,13 +188,16 @@
   </div>
 
   <div class="mb-3 mt-4 flex flex-wrap items-center justify-between gap-2">
-    <h2 class="text-exercise font-semibold">{dayName}</h2>
+    <div>
+      <h2 id="routine-heading" class="font-display text-exercise font-bold">Ejercicios</h2>
+      {#if selected !== today.weekday}<p class="text-supporting text-muted-ink">Rutina del {dayName.toLowerCase()}</p>{/if}
+    </div>
     {#if loaded && !failed}
       <div class="flex flex-wrap gap-2">
-        <button id="add-exercise" class="control primary" type="button" disabled={Boolean(editor) || loggerOpening}
+        <button id="add-exercise" class="control quiet text-ice" type="button" disabled={Boolean(editor) || loggerOpening}
           onclick={() => open('create')}>Añadir ejercicio</button>
         {#if choices.length || editor?.mode === 'assign'}
-          <button class="control secondary" type="button" disabled={Boolean(editor) || loggerOpening}
+          <button class="control quiet" type="button" disabled={Boolean(editor) || loggerOpening}
             onclick={() => open('assign')}>Elegir existente</button>
         {/if}
       </div>
@@ -208,7 +213,7 @@
   {:else if !loaded}
     <p role="status" class="text-muted-ink">Cargando rutina…</p>
   {:else if rows.length === 0 && !editor}
-    <div class="rounded-sheet border border-outline bg-slate-sheet p-4">
+    <div class="surface-panel p-4">
       <p class="font-semibold">No hay ejercicios en esta rutina</p>
       <p class="mt-1 text-supporting text-muted-ink">Añade un ejercicio o reutiliza uno de otro día.</p>
     </div>
@@ -219,10 +224,10 @@
       loadPhoto={(id) => db?.photos.get(id) ?? Promise.resolve(undefined)} cancel={() => void close()} />
   {/if}
   {#if loaded && !failed && rows.length}
-    <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="mt-3 grid gap-2">
+    <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="mt-2 grid gap-1">
       {#each rows as row (row.exercise.id)}
-        <ExerciseRow {row} disabled={Boolean(editor) || loggerOpening} edit={() => open('edit', row)}
-          log={() => void openLogger({ localDate: today.date, routineWeekday: selected, exerciseId: row.exercise.id })} />
+        <ExerciseRow {row} next={row.exercise.id === nextExerciseId} disabled={Boolean(editor) || loggerOpening} edit={() => open('edit', row)}
+          log={(origin) => void openLogger({ localDate: today.date, routineWeekday: selected, exerciseId: row.exercise.id }, origin)} />
       {/each}
     </ul>
   {/if}
@@ -245,13 +250,14 @@
 {/if}
 
 {#if loggerSession && logger}
-  <LoggerSheet session={loggerSession} repository={logger} close={(message) => void closeLogger(message)} />
+  <LoggerSheet session={loggerSession} repository={logger} origin={loggerOrigin} close={(message) => void closeLogger(message)} />
 {/if}
 
 <style>
   .day-switcher {
-    display: flex; gap: 0.5rem; overflow-x: auto; margin: 0.25rem -0.25rem;
+    display: flex; gap: 0.125rem; overflow-x: auto; margin: 0.25rem -0.25rem;
     padding: 0.375rem 0.25rem; scrollbar-width: thin;
+    border-bottom: 1px solid var(--color-outline);
   }
   .day { flex: 1 0 3rem; padding-inline: 0.35rem; }
   .day[aria-pressed="true"] { background: var(--color-ice); color: var(--color-ink); border-color: var(--color-ice); }

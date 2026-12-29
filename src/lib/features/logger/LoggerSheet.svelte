@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { LoggerConflict, type LoggerRepository, type LoggerSession } from '$lib/db/logger';
   import type { Draft } from '$lib/domain/types';
   import { compareTopSets, topSet } from '$lib/domain/progress';
@@ -9,12 +9,14 @@
   import SetControls from './SetControls.svelte';
   import { describeDate, describeSet } from './labels';
 
-  let { session, repository, close }: {
-    session: LoggerSession; repository: LoggerRepository; close(message?: string): void;
+  let { session, repository, origin, close }: {
+    session: LoggerSession; repository: LoggerRepository; origin?: DOMRect; close(message?: string): void;
   } = $props();
   let dialog: HTMLDialogElement;
   let rows = $state<Draft['rows']>([]);
   let photoUrl = $state<string | null>(null);
+  let machinePhoto = $state<HTMLImageElement>();
+  let activeSeries = $state(0);
   let error = $state('');
   let persistenceError = $state('');
   let busy = $state(false);
@@ -30,6 +32,8 @@
   const current = $derived(topSet(marked.sets));
   const previous = $derived(session.baseline?.topSet ?? null);
   const comparison = $derived(compareTopSets(current, previous));
+  const setupNotes = $derived(session.exercise.setupNotes);
+  const inlineSetup = $derived(Boolean(setupNotes && setupNotes.length <= 12 && !/[\r\n]/.test(setupNotes)));
 
   function beforeUnload(event: BeforeUnloadEvent) {
     if (edited !== persisted || busy) event.preventDefault();
@@ -42,8 +46,25 @@
     photoUrl = url;
     dialog.showModal();
     dialog.querySelector('h2')?.focus();
+    const source = origin;
+    let photoMotion: Animation | undefined;
+    let closed = false;
+    if (source && url && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      void tick().then(() => {
+        if (closed || !machinePhoto?.animate) return;
+        const target = machinePhoto.getBoundingClientRect();
+        const x = Math.max(-28, Math.min(28, source.left - target.left));
+        const y = Math.max(-28, Math.min(36, source.top - target.top));
+        photoMotion = machinePhoto.animate([
+          { transform: `translate(${x}px, ${y}px) scale(.93)`, opacity: .66 },
+          { transform: 'none', opacity: 1 }
+        ], { duration: 260, easing: 'cubic-bezier(.2,.75,.2,1)' });
+      });
+    }
     window.addEventListener('beforeunload', beforeUnload);
     return () => {
+      closed = true;
+      photoMotion?.cancel();
       clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
       dialog?.close();
@@ -95,6 +116,27 @@
     update(rows.map((row, at) => at === index ? value : row));
   }
 
+  function summarize(row: Draft['rows'][number]) {
+    const { sets, invalidRows } = collectSets([row], session.draft.unit);
+    return sets[0] ? describeSet(sets[0]) : invalidRows.length ? 'Incompleta' : 'Sin registrar';
+  }
+
+  async function focusSeries(index: number) {
+    activeSeries = index;
+    await tick();
+    dialog.querySelector<HTMLElement>(`#set-weight-${index}`)?.focus();
+  }
+
+  function addSeries() {
+    update([...rows, emptySetRow()]);
+    void focusSeries(rows.length - 1);
+  }
+
+  function removeSeries(index: number) {
+    update(rows.length === 1 ? [emptySetRow()] : rows.filter((_, at) => at !== index));
+    void focusSeries(Math.min(index, rows.length - 1));
+  }
+
   function apply(index: number) {
     const next = applyToAll(rows, index);
     if (next) update(next);
@@ -132,7 +174,7 @@
     error = '';
     if (marked.invalidRows.length) {
       error = 'Completa o quita las series que tienen datos incompletos o no válidos.';
-      dialog.querySelector<HTMLElement>(`#set-weight-${marked.invalidRows[0]}`)?.focus();
+      await focusSeries(marked.invalidRows[0]);
       return;
     }
     if (marked.sets.length === 0) {
@@ -158,32 +200,71 @@
 
 <dialog bind:this={dialog} aria-labelledby="logger-title" class="logger rounded-t-panel bg-raised shadow-panel"
   oncancel={(event) => { event.preventDefault(); void closeWithDraft(); }}>
-  <header class="logger-header items-start gap-2 border-b border-outline-raised p-4">
+  <header class="logger-header items-start gap-2 border-b border-outline-raised px-4 py-3">
     <div>
-      <h2 id="logger-title" tabindex="-1" class="text-heading font-bold">
-        {session.log ? 'Corregir sesión' : 'Registrar series'}
+      <h2 id="logger-title" tabindex="-1" class="display-title">
+        {#if session.log}Corregir sesión{:else}Registrar<span class="sr-only"> series</span>{/if}
       </h2>
       <p class="mt-1 text-supporting text-muted-ink">
-        Fecha de entrenamiento: <time datetime={session.draft.localDate}>{describeDate(session.draft.localDate)}</time>
+        <time datetime={session.draft.localDate}>{describeDate(session.draft.localDate)}</time>
       </p>
     </div>
-    <button type="button" class="control secondary" disabled={busy} onclick={closeWithDraft}>Cerrar</button>
+    <button type="button" class="control quiet" disabled={busy} onclick={closeWithDraft}>Cerrar</button>
   </header>
-  <div class="logger-body grid gap-4 p-4">
+  <div class="logger-body grid gap-3 p-4">
     <section class="machine">
       {#if photoUrl}
-        <img class="machine-photo rounded-control bg-ink" src={photoUrl} alt="Foto completa de la máquina" />
+        <img bind:this={machinePhoto} class="machine-photo rounded-control bg-ink" src={photoUrl} alt="Foto completa de la máquina" />
       {:else}
         <div class="photo-placeholder rounded-control bg-ink text-supporting text-muted-ink">Sin foto</div>
       {/if}
       <div class="min-w-0">
-        <h3 class="break-words text-exercise font-semibold">{exerciseLabel(session.exercise)}</h3>
-        {#if session.exercise.setupNotes}<p class="break-words text-muted-ink">{session.exercise.setupNotes}</p>{/if}
+        <h3 class="font-display text-exercise font-bold">{exerciseLabel(session.exercise)}</h3>
+        {#if inlineSetup}
+          <p class="text-supporting text-muted-ink">{setupNotes}</p>
+        {/if}
+        {#if previous}<p class="text-supporting text-ice">Mejor anterior: {describeSet(previous)}</p>{/if}
       </div>
     </section>
 
-    <section class="rounded-sheet border border-outline-raised p-3" aria-label="Comparación de la mejor serie">
-      <h3 class="font-semibold">Mejor serie frente a la sesión anterior</h3>
+    <fieldset disabled={busy} class="grid min-w-0 gap-2">
+      <legend class="mb-2 font-display font-bold">Series <span class="text-supporting font-normal text-muted-ink">· objetivo: {session.draft.plannedSets}</span></legend>
+      {#if session.draft.plannedSets > 50 && rows.length < session.draft.plannedSets}
+        <p class="text-supporting text-muted-ink">Puedes añadir más series hasta alcanzar tu objetivo.</p>
+      {/if}
+      {#each rows as row, index}
+        <section class={['series', activeSeries === index && 'surface-panel']}>
+          <button type="button" class="series-summary" aria-expanded={activeSeries === index}
+            aria-controls={`series-editor-${index}`} aria-label={`Serie ${index + 1}, ${summarize(row)}`}
+            onclick={() => { activeSeries = activeSeries === index ? -1 : index; }}>
+            <span class="font-semibold">Serie {index + 1}</span>
+            {#if activeSeries !== index}<span class="series-value text-supporting text-muted-ink">{summarize(row)}</span>{/if}
+            <svg class="series-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d={activeSeries === index ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'} />
+            </svg>
+          </button>
+          <div id={`series-editor-${index}`} hidden={activeSeries !== index}>
+            {#if activeSeries === index}
+              <SetControls {row} {index} unit={session.draft.unit} stepMilli={session.exercise.stepMilli}
+                targetReps={session.targetReps} invalid={showInvalid && marked.invalidRows.includes(index)}
+                change={(value) => change(index, value)} apply={() => apply(index)} remove={() => removeSeries(index)} />
+            {/if}
+          </div>
+        </section>
+      {/each}
+      <button type="button" class="control quiet justify-self-start" onclick={addSeries}>Añadir serie</button>
+    </fieldset>
+
+    {#if setupNotes && !inlineSetup}
+      <details class="comparison">
+        <summary class="control quiet text-supporting">Notas de la máquina</summary>
+        <p class="mt-2 whitespace-pre-wrap text-supporting text-muted-ink">{setupNotes}</p>
+      </details>
+    {/if}
+
+    <section class="comparison grid gap-1" aria-label="Comparación de la mejor serie">
+      <h3 class="text-supporting font-semibold">Mejor serie frente a la sesión anterior</h3>
       {#if comparison === 'first'}
         <p class="text-supporting text-muted-ink">Primera sesión · Sin comparación</p>
       {:else if comparison === 'pending'}
@@ -203,21 +284,11 @@
       {#if previous}<p class="text-supporting text-muted-ink">Anterior: {describeSet(previous)}</p>{/if}
       {#if current}<p class="text-supporting">Ahora: {describeSet(current)}</p>{/if}
     </section>
-
-    <fieldset disabled={busy} class="grid min-w-0 gap-3">
-      <legend class="mb-2 font-semibold">Series · objetivo: {session.draft.plannedSets}</legend>
-      {#if session.draft.plannedSets > 50 && rows.length < session.draft.plannedSets}
-        <p class="text-supporting text-muted-ink">Puedes añadir más series hasta alcanzar tu objetivo.</p>
-      {/if}
-      {#each rows as row, index}
-        <SetControls {row} {index} unit={session.draft.unit} stepMilli={session.exercise.stepMilli}
-          targetReps={session.targetReps} invalid={showInvalid && marked.invalidRows.includes(index)}
-          change={(value) => change(index, value)} apply={() => apply(index)}
-          remove={() => update(rows.length === 1 ? [emptySetRow()] : rows.filter((_, at) => at !== index))} />
-      {/each}
-      <button type="button" class="control secondary justify-self-start" onclick={() => update([...rows, emptySetRow()])}>Añadir serie</button>
-    </fieldset>
     <RecentSessions sessions={session.recent} />
+    {#if needsDiscard && confirm !== 'discard'}
+      <button type="button" class="control quiet justify-self-start" disabled={busy}
+        onclick={() => { confirm = 'discard'; error = ''; }}>Descartar borrador</button>
+    {/if}
   </div>
   <footer class="logger-footer grid gap-2 border-t border-outline-raised">
     {#if error}<p role="alert" class="text-supporting text-danger">{error}</p>{/if}
@@ -241,10 +312,6 @@
       <button type="button" class="control primary save-action" disabled={busy} onclick={() => save()}>
         {busy ? 'Guardando…' : session.log ? 'Guardar corrección' : 'Guardar y completar'}
       </button>
-      {#if needsDiscard}
-        <button type="button" class="control text-supporting text-muted-ink" disabled={busy}
-          onclick={() => { confirm = 'discard'; error = ''; }}>Descartar borrador</button>
-      {/if}
     {/if}
   </footer>
 </dialog>
@@ -253,18 +320,41 @@
   .logger {
     position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 40rem); color: var(--color-paper);
     max-width: 100%; max-height: 94dvh; border: 1px solid var(--color-outline-raised); overflow: hidden;
+    background: linear-gradient(160deg, var(--color-raised), var(--color-slate-sheet)); overflow-wrap: anywhere;
   }
-  .logger[open] { display: flex; flex-direction: column; }
+  .logger[open] { display: flex; flex-direction: column; animation: sheet-in var(--panel-duration) var(--motion-out); }
+  @keyframes sheet-in { from { transform: translateY(1.25rem); opacity: .72; } to { transform: none; opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .logger[open] { animation: none; } }
   .logger::backdrop { background: #0000009c; }
   .logger-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   .logger-body { overflow: auto; overscroll-behavior: contain; min-height: 0; }
-  .logger-footer { padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom)); }
+  .logger-footer { padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom)); background: var(--color-slate-sheet); }
   .logger header, .logger-footer { flex-shrink: 0; }
   .logger .secondary { border-color: var(--color-outline-raised); }
-  .save-action { min-height: 3.5rem; }
-  .machine { display: grid; gap: 0.75rem; grid-template-columns: minmax(6rem, 2fr) minmax(0, 3fr); align-items: center; }
-  .machine-photo { width: 100%; max-height: min(24dvh, 12rem); object-fit: contain; }
-  .photo-placeholder { min-height: 5rem; display: grid; place-items: center; }
+  .save-action { min-height: 56px; padding-block: 6px; line-height: 1.15; }
+  .machine { display: grid; gap: 0.75rem; grid-template-columns: min(112px, 36%) minmax(0, 1fr); align-items: center; }
+  .machine-photo { width: 100%; max-height: 104px; object-fit: contain; }
+  .photo-placeholder { min-height: 80px; display: grid; place-items: center; padding: 4px; text-align: center; }
+  .series { border-bottom: 1px solid var(--color-outline); min-inline-size: 0; }
+  .series.surface-panel { border-color: var(--color-outline-raised); }
+  .series-summary {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 1rem; align-items: center;
+    gap: .5rem; padding: .5rem .75rem; width: 100%; min-height: 48px; text-align: start;
+    border-radius: var(--radius-control); cursor: pointer;
+  }
+  .series-value { text-align: end; }
+  .series-chevron { grid-column: 3; inline-size: 1rem; block-size: 1rem; color: var(--color-muted-ink); }
+  .comparison { padding: .75rem; border-block-start: 1px solid var(--color-outline); }
+  summary.control { display: list-item; padding-inline: 0; text-align: start; cursor: pointer; }
+  @media (max-width: 380px) {
+    .logger-header, .logger-body, .logger-footer { padding-inline: 12px; }
+    .logger-header { gap: 6px; padding-block: 8px; }
+    .logger-header .control { padding-inline: 6px; }
+    .logger-body { padding-block: 12px; gap: 12px; }
+    .logger-footer { padding-block: 8px max(8px, env(safe-area-inset-bottom)); }
+    .machine { grid-template-columns: min(88px, 30%) minmax(0, 1fr); gap: 8px; }
+    .series-summary { padding: 6px 12px; }
+  }
   @media (max-height: 26rem) {
     .logger-footer { max-height: 40dvh; overflow: auto; }
   }

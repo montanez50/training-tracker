@@ -6,6 +6,13 @@ import { runInNewContext } from 'node:vm';
 const build = new URL('../../build/', import.meta.url);
 const read = (file) => readFile(new URL(file, build), 'utf8');
 
+test('the local display font is shipped and available with the precached shell', async () => {
+  const fontPath = 'fonts/montserrat-latin.woff2';
+  const [font, worker] = await Promise.all([readFile(new URL(fontPath, build)), read('sw.js')]);
+  assert.equal(font.subarray(0, 4).toString(), 'wOF2');
+  assert.ok(worker.includes(`url:"${fontPath}"`));
+});
+
 test('the production shell precaches the navigation fallback and all shipped client chunks', async () => {
   const [html, worker, files] = await Promise.all([
     read('200.html'),

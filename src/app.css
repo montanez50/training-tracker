@@ -1,9 +1,17 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/montserrat-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
 @theme {
   --color-ink: #0c1424;
-  --color-slate-sheet: #20283a;
-  --color-raised: #2a354b;
+  --color-slate-sheet: #172632;
+  --color-raised: #202f3e;
   --color-paper: #f7faff;
   --color-muted-ink: #b7c3d6;
   --color-outline: #68788f;
@@ -15,6 +23,7 @@
   --color-progress-same: #b7c3d6;
   --color-progress-down: #ffc285;
   --font-sans: system-ui, sans-serif;
+  --font-display: Montserrat, system-ui, sans-serif;
   --text-heading: 1.5rem;
   --text-heading--line-height: 1.25;
   --text-exercise: 1.125rem;
@@ -24,7 +33,7 @@
   --radius-control: 0.5rem;
   --radius-sheet: 0.75rem;
   --radius-panel: 1rem;
-  --shadow-panel: 0 8px 24px #00000052;
+  --shadow-panel: 0 16px 36px #02081175;
 }
 
 :root {
@@ -33,6 +42,9 @@
   color: var(--color-paper);
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
+  --press-duration: 120ms;
+  --panel-duration: 260ms;
+  --motion-out: cubic-bezier(.2, .75, .2, 1);
 }
 
 ::selection { background: var(--color-ice); color: var(--color-ink); }
@@ -43,10 +55,21 @@
   padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
     max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
 }
-.app-header { border-bottom: 1px solid var(--color-outline); padding-bottom: 0.75rem; }
-.brand { font-weight: 700; }
-.page-heading { margin-block: 1.5rem 1rem; }
-h1 { font-size: var(--text-heading); line-height: var(--text-heading--line-height); font-weight: 700; }
+.app-header { border-bottom: 1px solid var(--color-outline); padding-bottom: 0.25rem; }
+.brand { color: var(--color-muted-ink); font-size: var(--text-supporting); font-weight: 600; }
+.page-heading { margin-block: 1rem; overflow-wrap: anywhere; }
+h1, .display-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 7vw, 2.75rem);
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.surface-panel {
+  background: linear-gradient(160deg, var(--color-raised), var(--color-slate-sheet));
+  border: 1px solid var(--color-outline-raised);
+  border-radius: var(--radius-panel);
+}
 .page-heading p, .status-line { color: var(--color-muted-ink); margin-top: 0.5rem; }
 .status-line { font-size: var(--text-supporting); padding-top: 1rem; }
 .control {
@@ -55,11 +78,20 @@ h1 { font-size: var(--text-heading); line-height: var(--text-heading--line-heigh
   border-radius: var(--radius-control); font-weight: 600; text-align: center;
 }
 button.control, a.control { cursor: pointer; }
+.control:not(:disabled) {
+  transition: background-color var(--press-duration) ease-out, color var(--press-duration) ease-out,
+    border-color var(--press-duration) ease-out;
+}
 .control:disabled { cursor: not-allowed; opacity: 0.65; }
 .secondary { background: var(--color-slate-sheet); border: 1px solid var(--color-outline); }
+.quiet { background: transparent; color: var(--color-muted-ink); }
+.quiet:active:not(:disabled) { background: var(--color-slate-sheet); color: var(--color-paper); }
 .primary { background: var(--color-ice); color: var(--color-ink); }
 .primary:active:not(:disabled) { background: var(--color-ice-pressed); }
 .notice { margin-top: 1.5rem; padding: 1rem; background: var(--color-raised); border-radius: var(--radius-panel); }
 .notice .control { margin-top: 0.5rem; border-color: var(--color-outline-raised); }
 .skip-link { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 5; background: var(--color-ice); color: var(--color-ink); padding: 0.5rem; }
 .skip-link:not(:focus) { clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) {
+  :root { --press-duration: 0s; --panel-duration: 0s; }
+}

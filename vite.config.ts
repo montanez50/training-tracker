@@ -29,7 +29,7 @@ export default defineConfig({
         ]
       },
       workbox: {
-        globPatterns: ['client/**/*.{js,css,png}'],
+        globPatterns: ['client/**/*.{js,css,png,woff2}'],
         navigateFallback: '200.html',
         navigateFallbackAllowlist: [/^\/(?:settings\/?)?(?:\?.*)?$/],
         clientsClaim: true,

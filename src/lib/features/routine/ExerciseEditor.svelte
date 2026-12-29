@@ -85,7 +85,7 @@
   }
 </script>
 
-<section class="editor rounded-panel bg-raised p-4 shadow-panel" aria-labelledby="editor-title">
+<section class="editor surface-panel p-4" aria-labelledby="editor-title">
   <h2 id="editor-title" tabindex="-1" class="text-exercise font-semibold">
     {mode === 'assign' ? 'Elegir ejercicio existente' : mode === 'edit' ? 'Editar ejercicio' : 'Añadir ejercicio'}
   </h2>

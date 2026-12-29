@@ -101,7 +101,7 @@
   <p>Los datos se guardan en este dispositivo. Si borras los datos del sitio, puedes perderlos.</p>
 </section>
 
-<section class="backup-panel grid gap-3 rounded-panel bg-slate-sheet p-4" aria-labelledby="backup-title">
+<section class="backup-panel surface-panel grid gap-3 p-4" aria-labelledby="backup-title">
   <h2 id="backup-title" class="text-exercise font-semibold">Copias de seguridad</h2>
   <p class="text-muted-ink">La copia JSON incluye tus fotos personales y tus entrenamientos. Guárdala en un lugar privado.</p>
   <input bind:this={picker} type="file" accept="application/json,.json" hidden onchange={inspectFile} />

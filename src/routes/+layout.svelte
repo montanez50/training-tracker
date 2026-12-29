@@ -130,7 +130,7 @@
 <div class="shell flex min-h-dvh flex-col">
   <header class="app-header flex flex-wrap items-center justify-between gap-2">
     <a class="brand control" href="/">Registro de entrenamiento</a>
-    <nav aria-label="Navegación principal"><a class="control secondary" href="/settings">Ajustes</a></nav>
+    <nav aria-label="Navegación principal"><a class="control quiet" href="/settings">Ajustes</a></nav>
     <div class="w-full">
       <WakeControl enabled={keepAwake} state={wakeState} disabled={!ready || wakeBusy} toggle={() => void toggleWake()} />
       {#if wakeError}<p class="text-supporting text-danger" role="alert">{wakeError}</p>{/if}
