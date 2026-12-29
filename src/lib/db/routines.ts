@@ -1,0 +1,127 @@
+import { Dexie } from 'dexie';
+import type { Exercise, ExerciseDetails, RecordedSet, RoutineEntry, Targets, Weekday } from '../domain/types.ts';
+import { isWeekday, isWorkoutDate } from '../domain/workout-date.ts';
+import type { TrackerDatabase } from './schema.ts';
+import { findWorkout } from './workouts.ts';
+
+export type RoutineRow = {
+  entry: RoutineEntry; exercise: Exercise; completed: boolean; previousSet: RecordedSet | null;
+};
+
+export class RoutineAssignmentConflict extends Error {
+  override name = 'RoutineAssignmentConflict';
+
+  constructor() {
+    super('Exercise already has different targets on this day');
+  }
+}
+
+function verifyAssignment(weekday: Weekday, targets: Targets) {
+  const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
+  if (!isWeekday(weekday) || !positive(targets.targetSets) || !positive(targets.targetReps)) {
+    throw new RangeError('Invalid routine assignment');
+  }
+}
+
+function normalizeExercise(details: ExerciseDetails): ExerciseDetails {
+  if (!Number.isSafeInteger(details.stepMilli) || details.stepMilli <= 0 ||
+      (details.unit !== 'kg' && details.unit !== 'lb')) {
+    throw new RangeError('Invalid weight unit or step');
+  }
+  return {
+    nickname: details.nickname?.trim() || null,
+    setupNotes: details.setupNotes.trim(),
+    unit: details.unit,
+    stepMilli: details.stepMilli
+  };
+}
+
+export function createRoutineRepository(db: TrackerDatabase) {
+  function ordered(weekday: Weekday) {
+    return db.routineEntries.where('[weekday+sortOrder]').between(
+      [weekday, Dexie.minKey], [weekday, Dexie.maxKey], true, true
+    );
+  }
+
+  async function append(weekday: Weekday, exerciseId: string, targets: Targets) {
+    const last = await ordered(weekday).last();
+    await db.routineEntries.add({
+      weekday, exerciseId, targetSets: targets.targetSets, targetReps: targets.targetReps,
+      sortOrder: last ? last.sortOrder + 1 : 0
+    });
+  }
+
+  return {
+    async create(weekday: Weekday, details: ExerciseDetails, targets: Targets) {
+      verifyAssignment(weekday, targets);
+      const clean = normalizeExercise(details);
+      const id = crypto.randomUUID();
+      const now = Date.now();
+      await db.transaction('rw', db.exercises, db.routineEntries, async () => {
+        await db.exercises.add({ ...clean, id, photoId: null, crop: null, thumbnail: null, createdAt: now, updatedAt: now });
+        await append(weekday, id, targets);
+      });
+      return id;
+    },
+
+    async assign(weekday: Weekday, exerciseId: string, targets: Targets) {
+      verifyAssignment(weekday, targets);
+      return db.transaction('rw', db.exercises, db.routineEntries, async () => {
+        if (!await db.exercises.get(exerciseId)) throw new Error('Exercise not found');
+        const existing = await db.routineEntries.get([weekday, exerciseId]);
+        if (existing) {
+          if (existing.targetSets !== targets.targetSets || existing.targetReps !== targets.targetReps) {
+            throw new RoutineAssignmentConflict();
+          }
+          return false;
+        }
+        await append(weekday, exerciseId, targets);
+        return true;
+      });
+    },
+
+    async update(weekday: Weekday, exerciseId: string, details: ExerciseDetails, targets: Targets) {
+      verifyAssignment(weekday, targets);
+      const clean = normalizeExercise(details);
+      await db.transaction('rw', db.exercises, db.routineEntries, async () => {
+        if (!await db.routineEntries.update([weekday, exerciseId], { targetSets: targets.targetSets, targetReps: targets.targetReps })) {
+          throw new Error('Routine entry not found');
+        }
+        if (!await db.exercises.update(exerciseId, { ...clean, updatedAt: Date.now() })) {
+          throw new Error('Exercise not found');
+        }
+      });
+    },
+
+    remove(weekday: Weekday, exerciseId: string) {
+      return db.routineEntries.delete([weekday, exerciseId]);
+    },
+
+    listExercises() {
+      return db.exercises.toArray();
+    },
+
+    async readDay(weekday: Weekday, localDate: string): Promise<RoutineRow[]> {
+      if (!isWeekday(weekday) || !isWorkoutDate(localDate)) throw new RangeError('Invalid day');
+      return db.transaction('r', db.routineEntries, db.exercises, db.workouts, db.exerciseLogs, async () => {
+        const entries = await ordered(weekday).toArray();
+        if (!entries.length) return [];
+        const [workout, exercises] = await Promise.all([
+          findWorkout(db, localDate, weekday),
+          db.exercises.bulkGet(entries.map((entry) => entry.exerciseId))
+        ]);
+        return Promise.all(entries.map(async (entry, index) => {
+          const exercise = exercises[index];
+          if (!exercise) throw new Error('Routine references a missing exercise');
+          const previous = db.exerciseLogs.where('[exerciseId+completedAt]').between(
+            [exercise.id, Dexie.minKey], [exercise.id, Dexie.maxKey], true, true
+          ).reverse().filter((log) => log.workoutId !== workout?.id).first();
+          const [currentLog, previousLog] = await Promise.all([
+            workout ? db.exerciseLogs.get([workout.id, exercise.id]) : undefined, previous
+          ]);
+          return { entry, exercise, completed: Boolean(currentLog), previousSet: previousLog?.sets.at(-1) ?? null };
+        }));
+      });
+    }
+  };
+}

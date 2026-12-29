@@ -1,0 +1,149 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { Exercise, ExerciseDetails, Targets, WeightUnit } from '$lib/domain/types';
+  import { RoutineAssignmentConflict, type RoutineRow } from '$lib/db/routines';
+  import { exerciseLabel } from './labels';
+
+  type Input = { details: ExerciseDetails; targets: Targets; exerciseId: string };
+  let { mode, existing, choices, save, cancel, remove }: {
+    mode: 'create' | 'edit' | 'assign';
+    existing: RoutineRow | null;
+    choices: Exercise[];
+    save(input: Input): Promise<void>;
+    cancel(): void;
+    remove(): Promise<void>;
+  } = $props();
+
+  let form: HTMLFormElement;
+  let busy = $state(false);
+  let error = $state('');
+  let confirmRemove = $state(false);
+  const stepFormat = new Intl.NumberFormat('es', { useGrouping: false, maximumFractionDigits: 3 });
+
+  onMount(() => { form.querySelector<HTMLElement>('input, select')?.focus(); });
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(form);
+    const step = String(data.get('step') ?? '2.5').trim().replace(',', '.');
+    const stepMilli = /^\d+(?:\.\d{1,3})?$/.test(step) ? Math.round(Number(step) * 1000) : 0;
+    if (!Number.isSafeInteger(stepMilli) || stepMilli <= 0) {
+      error = 'Introduce un incremento positivo con hasta tres decimales.';
+      form.querySelector<HTMLInputElement>('#exercise-step')?.focus();
+      return;
+    }
+    busy = true;
+    error = '';
+    try {
+      await save({
+        exerciseId: String(data.get('exerciseId') ?? ''),
+        details: {
+          nickname: String(data.get('nickname') ?? ''),
+          setupNotes: String(data.get('notes') ?? ''),
+          unit: (data.get('unit') ?? 'kg') as WeightUnit,
+          stepMilli
+        },
+        targets: { targetSets: Number(data.get('sets')), targetReps: Number(data.get('reps')) }
+      });
+    } catch (cause) {
+      error = cause instanceof RoutineAssignmentConflict
+        ? 'Este ejercicio ya se añadió a este día con otros objetivos. Cancela y edita la asignación existente.'
+        : 'No se pudieron guardar los cambios. Revisa los datos y vuelve a intentarlo.';
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function confirmRemoval() {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      await remove();
+    } catch {
+      error = 'No se pudo quitar el ejercicio. Vuelve a intentarlo.';
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<section class="editor rounded-panel bg-raised p-4 shadow-panel" aria-labelledby="editor-title">
+  <h2 id="editor-title" class="text-exercise font-semibold">
+    {mode === 'assign' ? 'Elegir ejercicio existente' : mode === 'edit' ? 'Editar ejercicio' : 'Añadir ejercicio'}
+  </h2>
+  <form bind:this={form} onsubmit={submit}>
+    <fieldset disabled={busy} class="grid min-w-0 gap-3">
+      {#if mode === 'assign'}
+        <label>Ejercicio
+          <select name="exerciseId" required>
+            <option value="">Selecciona un ejercicio</option>
+            {#each choices as exercise (exercise.id)}
+              <option value={exercise.id}>{exerciseLabel(exercise)}</option>
+            {/each}
+          </select>
+        </label>
+      {:else}
+        <label>Nombre opcional
+          <input name="nickname" maxlength="80" value={existing?.exercise.nickname ?? ''} />
+        </label>
+        <label>Notas de ajuste
+          <textarea name="notes" maxlength="500" rows="2" placeholder="Por ejemplo, asiento 4">{existing?.exercise.setupNotes ?? ''}</textarea>
+        </label>
+        <div class="field-pair">
+          <label>Unidad
+            <select name="unit" value={existing?.exercise.unit ?? 'kg'}>
+              <option value="kg">kg</option>
+              <option value="lb">lb</option>
+            </select>
+          </label>
+          <label>Incremento de peso
+            <input id="exercise-step" name="step" inputmode="decimal" required
+              value={stepFormat.format((existing?.exercise.stepMilli ?? 2500) / 1000)} />
+          </label>
+        </div>
+      {/if}
+      <div class="field-pair">
+        <label>Series objetivo
+          <input name="sets" type="number" inputmode="numeric" min="1" step="1" required value={existing?.entry.targetSets ?? 3} />
+        </label>
+        <label>Repeticiones objetivo
+          <input name="reps" type="number" inputmode="numeric" min="1" step="1" required value={existing?.entry.targetReps ?? 10} />
+        </label>
+      </div>
+      {#if mode === 'edit'}
+        <p class="text-supporting text-muted-ink">El nombre y los ajustes se comparten entre días. Las series y repeticiones objetivo solo cambian en este día.</p>
+      {/if}
+      {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
+      <div class="flex flex-wrap gap-2">
+        <button class="control primary min-h-14" type="submit">{busy ? 'Guardando…' : 'Guardar'}</button>
+        <button class="control secondary" type="button" onclick={cancel}>Cancelar</button>
+      </div>
+      {#if mode === 'edit'}
+        {#if confirmRemove}
+          <p>Se quitará de este día, pero conservarás el ejercicio y su historial.</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="control secondary text-danger" onclick={confirmRemoval}>Confirmar que se quite</button>
+            <button type="button" class="control secondary" onclick={() => { confirmRemove = false; }}>Conservar</button>
+          </div>
+        {:else}
+          <button type="button" class="control secondary justify-self-start" onclick={() => { confirmRemove = true; }}>
+            Quitar de este día
+          </button>
+        {/if}
+      {/if}
+    </fieldset>
+  </form>
+</section>
+
+<style>
+  form { margin-top: 0.75rem; }
+  label { display: grid; gap: 0.25rem; min-width: 0; }
+  input, select, textarea {
+    min-height: 3rem; width: 100%; padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-outline-raised); border-radius: var(--radius-control); background: var(--color-ink);
+  }
+  .secondary { border-color: var(--color-outline-raised); }
+  .field-pair { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+</style>

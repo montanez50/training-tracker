@@ -1,0 +1,183 @@
+<script lang="ts">
+  import { browser } from '$app/environment';
+  import { liveQuery } from 'dexie';
+  import { onMount, tick } from 'svelte';
+  import { createDatabase } from '$lib/db/schema';
+  import { createRoutineRepository, type RoutineRow } from '$lib/db/routines';
+  import { localDay } from '$lib/domain/workout-date';
+  import type { Exercise, ExerciseDetails, Targets, Weekday } from '$lib/domain/types';
+  import ExerciseEditor from '$lib/features/routine/ExerciseEditor.svelte';
+  import ExerciseRow from '$lib/features/routine/ExerciseRow.svelte';
+
+  const weekdays = [
+    { value: 1, short: 'Lun', name: 'Lunes' }, { value: 2, short: 'Mar', name: 'Martes' },
+    { value: 3, short: 'Mié', name: 'Miércoles' }, { value: 4, short: 'Jue', name: 'Jueves' },
+    { value: 5, short: 'Vie', name: 'Viernes' }, { value: 6, short: 'Sáb', name: 'Sábado' },
+    { value: 7, short: 'Dom', name: 'Domingo' }
+  ] as const;
+  const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'full' });
+  const initialDay = localDay(new Date());
+  let today = $state(initialDay);
+  let selected = $state<Weekday>(initialDay.weekday);
+  let rows = $state<RoutineRow[]>([]);
+  let library = $state<Exercise[]>([]);
+  let loaded = $state(false);
+  let failed = $state(false);
+  let retry = $state(0);
+  let feedback = $state('');
+  let editor = $state<{ mode: 'create' | 'assign' | 'edit'; existing: RoutineRow | null } | null>(null);
+  let trigger: HTMLElement | null = null;
+
+  const db = browser ? createDatabase() : null;
+  const routines = db && createRoutineRepository(db);
+  const choices = $derived(library.filter((exercise) => !rows.some((row) => row.exercise.id === exercise.id)));
+  const dayName = $derived(weekdays[selected - 1].name);
+
+  $effect(() => {
+    const weekday = selected;
+    const date = today.date;
+    void retry;
+    if (!routines) return;
+    loaded = false;
+    failed = false;
+    const subscription = liveQuery(async () => {
+      const [entries, exercises] = await Promise.all([routines.readDay(weekday, date), routines.listExercises()]);
+      return { entries, exercises };
+    }).subscribe({
+      next: ({ entries, exercises }) => {
+        rows = entries;
+        library = exercises;
+        loaded = true;
+      },
+      error: () => { failed = true; }
+    });
+    return () => subscription.unsubscribe();
+  });
+
+  onMount(() => {
+    let timeout: ReturnType<typeof setTimeout>;
+    const refreshDate = () => {
+      clearTimeout(timeout);
+      const now = new Date();
+      const next = localDay(now);
+      if (next.date !== today.date) {
+        if (!editor && selected === today.weekday) selected = next.weekday;
+        today = next;
+      }
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timeout = setTimeout(refreshDate, Math.min(60_000, +midnight - +now));
+    };
+    refreshDate();
+    document.addEventListener('visibilitychange', refreshDate);
+    window.addEventListener('pageshow', refreshDate);
+    document.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    return () => {
+      clearTimeout(timeout);
+      document.removeEventListener('visibilitychange', refreshDate);
+      window.removeEventListener('pageshow', refreshDate);
+      db?.close();
+    };
+  });
+
+  function open(mode: 'create' | 'assign' | 'edit', existing: RoutineRow | null = null) {
+    trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    feedback = '';
+    editor = { mode, existing };
+  }
+
+  async function close(message = '') {
+    editor = null;
+    feedback = message;
+    await tick();
+    if (trigger?.isConnected && !(trigger instanceof HTMLButtonElement && trigger.disabled)) trigger.focus();
+    else document.getElementById('add-exercise')?.focus();
+  }
+
+  async function save(input: { exerciseId: string; details: ExerciseDetails; targets: Targets }) {
+    if (!routines || !editor) throw new Error('Routine editor unavailable');
+    if (editor.mode === 'create') await routines.create(selected, input.details, input.targets);
+    else if (editor.mode === 'assign') {
+      const created = await routines.assign(selected, input.exerciseId, input.targets);
+      if (!created) {
+        await close('El ejercicio ya estaba añadido a este día con esos objetivos.');
+        return;
+      }
+    }
+    else if (editor.existing) await routines.update(selected, editor.existing.exercise.id, input.details, input.targets);
+    await close('Rutina guardada.');
+  }
+
+  async function remove() {
+    if (!routines || !editor?.existing) throw new Error('Routine entry unavailable');
+    trigger = null;
+    await routines.remove(selected, editor.existing.exercise.id);
+    await close('Ejercicio quitado de este día.');
+  }
+</script>
+
+<svelte:head><title>Rutina · Registro de entrenamiento</title></svelte:head>
+
+<section class="page-heading">
+  <h1>Rutina</h1>
+  <p>Fecha de entrenamiento: <time datetime={today.date}>{dateFormat.format(new Date(`${today.date}T12:00:00`))}</time>.</p>
+</section>
+
+<section aria-labelledby="routine-heading">
+  <h2 id="routine-heading" class="text-exercise font-semibold">Rutina semanal</h2>
+  <div class="day-switcher" role="group" aria-label="Día de la rutina">
+    {#each weekdays as day (day.value)}
+      <button class="control secondary day" type="button" aria-label={day.name}
+        aria-pressed={selected === day.value} disabled={Boolean(editor)}
+        onclick={() => { selected = day.value; feedback = ''; }}>
+        {day.short}
+      </button>
+    {/each}
+  </div>
+
+  <div class="mb-3 mt-4 flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-exercise font-semibold">{dayName}</h2>
+    {#if loaded && !failed}
+      <div class="flex flex-wrap gap-2">
+        <button id="add-exercise" class="control primary" type="button" disabled={Boolean(editor)}
+          onclick={() => open('create')}>Añadir ejercicio</button>
+        {#if choices.length || editor?.mode === 'assign'}
+          <button class="control secondary" type="button" disabled={Boolean(editor)}
+            onclick={() => open('assign')}>Elegir existente</button>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <p class="text-supporting text-muted-ink" role="status">{feedback}</p>
+  {#if failed}
+    <p role="alert" class="mb-2 text-danger">No se pudo abrir la rutina. Comprueba que el navegador permita guardar datos en este dispositivo.</p>
+    <button class="control secondary" type="button" onclick={() => { retry++; }}>Volver a intentar</button>
+  {:else if !loaded}
+    <p role="status" class="text-muted-ink">Cargando rutina…</p>
+  {:else if rows.length === 0 && !editor}
+    <div class="rounded-sheet border border-outline bg-slate-sheet p-4">
+      <p class="font-semibold">No hay ejercicios en esta rutina</p>
+      <p class="mt-1 text-supporting text-muted-ink">Añade un ejercicio o reutiliza uno de otro día.</p>
+    </div>
+  {/if}
+
+  {#if editor}
+    <ExerciseEditor mode={editor.mode} existing={editor.existing} {choices} {save} {remove} cancel={() => void close()} />
+  {/if}
+  {#if loaded && !failed && rows.length}
+    <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="mt-3 grid gap-2">
+      {#each rows as row (row.exercise.id)}
+        <ExerciseRow {row} disabled={Boolean(editor)} edit={() => open('edit', row)} />
+      {/each}
+    </ul>
+  {/if}
+</section>
+
+<style>
+  .day-switcher {
+    display: flex; gap: 0.5rem; overflow-x: auto; margin: 0.25rem -0.25rem;
+    padding: 0.375rem 0.25rem; scrollbar-width: thin;
+  }
+  .day { flex: 1 0 3rem; padding-inline: 0.35rem; }
+  .day[aria-pressed="true"] { background: var(--color-ice); color: var(--color-ink); border-color: var(--color-ice); }
+</style>

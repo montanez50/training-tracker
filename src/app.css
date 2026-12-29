@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #0c1424;
+  --color-slate-sheet: #20283a;
+  --color-raised: #2a354b;
+  --color-paper: #f7faff;
+  --color-muted-ink: #b7c3d6;
+  --color-outline: #68788f;
+  --color-outline-raised: #7889a0;
+  --color-ice: #bdebff;
+  --color-ice-pressed: #99d7ef;
+  --color-danger: #ff9daa;
+  --color-progress-up: #7ce7ae;
+  --color-progress-same: #b7c3d6;
+  --color-progress-down: #ffc285;
+  --font-sans: system-ui, sans-serif;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 1.25;
+  --text-exercise: 1.125rem;
+  --text-exercise--line-height: 1.333333;
+  --text-supporting: 0.875rem;
+  --text-supporting--line-height: 1.428571;
+  --radius-control: 0.5rem;
+  --radius-sheet: 0.75rem;
+  --radius-panel: 1rem;
+  --shadow-panel: 0 8px 24px #00000052;
+}
+
+:root {
+  color-scheme: dark;
+  background: var(--color-ink);
+  color: var(--color-paper);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+::selection { background: var(--color-ice); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-ice); outline-offset: 3px; }
+.shell {
+  max-width: 44rem;
+  margin-inline: auto;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1.5rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+.app-header { border-bottom: 1px solid var(--color-outline); padding-bottom: 0.75rem; }
+.brand { font-weight: 700; }
+.page-heading { margin-block: 1.5rem 1rem; }
+h1 { font-size: var(--text-heading); line-height: var(--text-heading--line-height); font-weight: 700; }
+.page-heading p, .status-line { color: var(--color-muted-ink); margin-top: 0.5rem; }
+.status-line { font-size: var(--text-supporting); padding-top: 1rem; }
+.control {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 3rem; min-width: 3rem; padding-inline: 0.75rem;
+  border-radius: var(--radius-control); font-weight: 600; text-align: center;
+}
+button.control, a.control { cursor: pointer; }
+.control:disabled { cursor: not-allowed; opacity: 0.65; }
+.secondary { background: var(--color-slate-sheet); border: 1px solid var(--color-outline); }
+.primary { background: var(--color-ice); color: var(--color-ink); }
+.primary:active:not(:disabled) { background: var(--color-ice-pressed); }
+.notice { margin-top: 1.5rem; padding: 1rem; background: var(--color-raised); border-radius: var(--radius-panel); }
+.notice .control { margin-top: 0.5rem; border-color: var(--color-outline-raised); }
+.skip-link { position: fixed; top: 0.5rem; left: 0.5rem; z-index: 5; background: var(--color-ice); color: var(--color-ink); padding: 0.5rem; }
+.skip-link:not(:focus) { clip-path: inset(50%); }
