@@ -1,7 +1,9 @@
 import { Dexie } from 'dexie';
 import type { Exercise, ExerciseDetails, RecordedSet, RoutineEntry, Targets, Weekday } from '../domain/types.ts';
 import { isWeekday, isWorkoutDate } from '../domain/workout-date.ts';
+import type { PhotoChange, PreparedPhoto } from '../domain/photos.ts';
 import type { TrackerDatabase } from './schema.ts';
+import { attachPhoto, removeOrphanedPhoto, requireSamePhoto } from './photos.ts';
 import { findWorkout } from './workouts.ts';
 
 export type RoutineRow = {
@@ -52,13 +54,15 @@ export function createRoutineRepository(db: TrackerDatabase) {
   }
 
   return {
-    async create(weekday: Weekday, details: ExerciseDetails, targets: Targets) {
+    async create(weekday: Weekday, details: ExerciseDetails, targets: Targets, photo?: PreparedPhoto) {
       verifyAssignment(weekday, targets);
       const clean = normalizeExercise(details);
       const id = crypto.randomUUID();
       const now = Date.now();
-      await db.transaction('rw', db.exercises, db.routineEntries, async () => {
-        await db.exercises.add({ ...clean, id, photoId: null, crop: null, thumbnail: null, createdAt: now, updatedAt: now });
+      const tables = photo ? [db.exercises, db.routineEntries, db.photos] : [db.exercises, db.routineEntries];
+      await db.transaction('rw', tables, async () => {
+        const fields = photo ? await attachPhoto(db, photo) : { photoId: null, crop: null, thumbnail: null };
+        await db.exercises.add({ ...clean, ...fields, id, createdAt: now, updatedAt: now });
         await append(weekday, id, targets);
       });
       return id;
@@ -80,16 +84,25 @@ export function createRoutineRepository(db: TrackerDatabase) {
       });
     },
 
-    async update(weekday: Weekday, exerciseId: string, details: ExerciseDetails, targets: Targets) {
+    async update(weekday: Weekday, exerciseId: string, details: ExerciseDetails, targets: Targets, photo?: PhotoChange) {
       verifyAssignment(weekday, targets);
       const clean = normalizeExercise(details);
-      await db.transaction('rw', db.exercises, db.routineEntries, async () => {
+      const tables = photo ? [db.exercises, db.routineEntries, db.photos] : [db.exercises, db.routineEntries];
+      await db.transaction('rw', tables, async () => {
+        let prior: Exercise | undefined;
+        if (photo) {
+          prior = await db.exercises.get(exerciseId);
+          if (!prior) throw new Error('Exercise not found');
+          requireSamePhoto(prior, photo);
+        }
         if (!await db.routineEntries.update([weekday, exerciseId], { targetSets: targets.targetSets, targetReps: targets.targetReps })) {
           throw new Error('Routine entry not found');
         }
-        if (!await db.exercises.update(exerciseId, { ...clean, updatedAt: Date.now() })) {
+        const fields = photo ? await attachPhoto(db, photo.image) : {};
+        if (!await db.exercises.update(exerciseId, { ...clean, ...fields, updatedAt: Date.now() })) {
           throw new Error('Exercise not found');
         }
+        if (photo && prior) await removeOrphanedPhoto(db, prior.photoId, photo.image.photo.id);
       });
     },
 

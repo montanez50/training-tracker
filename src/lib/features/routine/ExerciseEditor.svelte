@@ -1,30 +1,40 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Exercise, ExerciseDetails, Targets, WeightUnit } from '$lib/domain/types';
+  import type { Exercise, ExerciseDetails, Photo, Targets, WeightUnit } from '$lib/domain/types';
+  import type { PreparedPhoto } from '$lib/domain/photos';
+  import { PhotoConflict } from '$lib/db/photos';
   import { RoutineAssignmentConflict, type RoutineRow } from '$lib/db/routines';
+  import PhotoEditor from '$lib/features/photos/PhotoEditor.svelte';
+  import { PhotoInputError, prepareThumbnail } from '$lib/features/photos/processing';
   import { exerciseLabel } from './labels';
 
-  type Input = { details: ExerciseDetails; targets: Targets; exerciseId: string };
-  let { mode, existing, choices, save, cancel, remove }: {
+  type Input = { details: ExerciseDetails; targets: Targets; exerciseId: string; photo?: PreparedPhoto };
+  let { mode, existing, choices, save, cancel, remove, loadPhoto }: {
     mode: 'create' | 'edit' | 'assign';
     existing: RoutineRow | null;
     choices: Exercise[];
     save(input: Input): Promise<void>;
     cancel(): void;
     remove(): Promise<void>;
+    loadPhoto(id: string): Promise<Photo | undefined>;
   } = $props();
 
   let form: HTMLFormElement;
   let busy = $state(false);
+  let photoBusy = $state(false);
+  let selection = $state<Parameters<typeof prepareThumbnail> | null>(null);
   let error = $state('');
   let confirmRemove = $state(false);
   const stepFormat = new Intl.NumberFormat('es', { useGrouping: false, maximumFractionDigits: 3 });
 
-  onMount(() => { form.querySelector<HTMLElement>('input, select')?.focus(); });
+  onMount(() => {
+    if (mode === 'assign') form.querySelector('select')?.focus();
+    else form.previousElementSibling instanceof HTMLElement && form.previousElementSibling.focus();
+  });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || photoBusy) return;
     const data = new FormData(form);
     const step = String(data.get('step') ?? '2.5').trim().replace(',', '.');
     const stepMilli = /^\d+(?:\.\d{1,3})?$/.test(step) ? Math.round(Number(step) * 1000) : 0;
@@ -36,6 +46,7 @@
     busy = true;
     error = '';
     try {
+      const photo = selection ? await prepareThumbnail(...selection) : undefined;
       await save({
         exerciseId: String(data.get('exerciseId') ?? ''),
         details: {
@@ -44,11 +55,16 @@
           unit: (data.get('unit') ?? 'kg') as WeightUnit,
           stepMilli
         },
-        targets: { targetSets: Number(data.get('sets')), targetReps: Number(data.get('reps')) }
+        targets: { targetSets: Number(data.get('sets')), targetReps: Number(data.get('reps')) },
+        photo
       });
     } catch (cause) {
       error = cause instanceof RoutineAssignmentConflict
         ? 'Este ejercicio ya se añadió a este día con otros objetivos. Cancela y edita la asignación existente.'
+        : cause instanceof PhotoConflict
+          ? 'La foto cambió en otra pestaña. Vuelve a abrir el ejercicio antes de reemplazarla.'
+        : cause instanceof PhotoInputError
+          ? 'No se pudo preparar el recorte. Vuelve a intentarlo o conserva la foto anterior.'
         : 'No se pudieron guardar los cambios. Revisa los datos y vuelve a intentarlo.';
     } finally {
       busy = false;
@@ -70,7 +86,7 @@
 </script>
 
 <section class="editor rounded-panel bg-raised p-4 shadow-panel" aria-labelledby="editor-title">
-  <h2 id="editor-title" class="text-exercise font-semibold">
+  <h2 id="editor-title" tabindex="-1" class="text-exercise font-semibold">
     {mode === 'assign' ? 'Elegir ejercicio existente' : mode === 'edit' ? 'Editar ejercicio' : 'Añadir ejercicio'}
   </h2>
   <form bind:this={form} onsubmit={submit}>
@@ -85,6 +101,10 @@
           </select>
         </label>
       {:else}
+        <PhotoEditor existing={existing?.exercise ?? null} load={loadPhoto}
+          change={(value) => { selection = value ? [value.photo, value.crop] : null; }}
+          processing={(value) => { photoBusy = value; }}
+          skip={() => form.querySelector<HTMLInputElement>('[name="nickname"]')?.focus()} />
         <label>Nombre opcional
           <input name="nickname" maxlength="80" value={existing?.exercise.nickname ?? ''} />
         </label>
@@ -117,7 +137,7 @@
       {/if}
       {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
       <div class="flex flex-wrap gap-2">
-        <button class="control primary min-h-14" type="submit">{busy ? 'Guardando…' : 'Guardar'}</button>
+        <button class="control primary min-h-14" type="submit" disabled={photoBusy}>{busy ? 'Guardando…' : 'Guardar'}</button>
         <button class="control secondary" type="button" onclick={cancel}>Cancelar</button>
       </div>
       {#if mode === 'edit'}

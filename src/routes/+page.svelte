@@ -7,6 +7,7 @@
   import { createLoggerRepository, type LoggerKey, type LoggerSession } from '$lib/db/logger';
   import { localDay } from '$lib/domain/workout-date';
   import type { Exercise, ExerciseDetails, Targets, Weekday } from '$lib/domain/types';
+  import type { PreparedPhoto } from '$lib/domain/photos';
   import ExerciseEditor from '$lib/features/routine/ExerciseEditor.svelte';
   import ExerciseRow from '$lib/features/routine/ExerciseRow.svelte';
   import { exerciseLabel } from '$lib/features/routine/labels';
@@ -137,9 +138,9 @@
     await restoreFocus();
   }
 
-  async function save(input: { exerciseId: string; details: ExerciseDetails; targets: Targets }) {
+  async function save(input: { exerciseId: string; details: ExerciseDetails; targets: Targets; photo?: PreparedPhoto }) {
     if (!routines || !editor) throw new Error('Routine editor unavailable');
-    if (editor.mode === 'create') await routines.create(selected, input.details, input.targets);
+    if (editor.mode === 'create') await routines.create(selected, input.details, input.targets, input.photo);
     else if (editor.mode === 'assign') {
       const created = await routines.assign(selected, input.exerciseId, input.targets);
       if (!created) {
@@ -147,7 +148,11 @@
         return;
       }
     }
-    else if (editor.existing) await routines.update(selected, editor.existing.exercise.id, input.details, input.targets);
+    else if (editor.existing) {
+      const { id, photoId, crop } = editor.existing.exercise;
+      await routines.update(selected, id, input.details, input.targets, input.photo
+        ? { image: input.photo, expected: { photoId, crop } } : undefined);
+    }
     await close('Rutina guardada.');
   }
 
@@ -208,7 +213,8 @@
   {/if}
 
   {#if editor}
-    <ExerciseEditor mode={editor.mode} existing={editor.existing} {choices} {save} {remove} cancel={() => void close()} />
+    <ExerciseEditor mode={editor.mode} existing={editor.existing} {choices} {save} {remove}
+      loadPhoto={(id) => db?.photos.get(id) ?? Promise.resolve(undefined)} cancel={() => void close()} />
   {/if}
   {#if loaded && !failed && rows.length}
     <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="mt-3 grid gap-2">
