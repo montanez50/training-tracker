@@ -1,6 +1,13 @@
 <script lang="ts">
   import '../app.css';
   import { onMount } from 'svelte';
+  import { liveQuery } from 'dexie';
+  import { createDatabase } from '$lib/db/schema';
+  import { createRestRepository, type RestDuration, type RestTimer } from '$lib/db/rest';
+  import { createRestClock, type RestView } from '$lib/features/rest/clock';
+  import { createWakeController, type WakeStatus } from '$lib/features/rest/wake';
+  import RestBar from '$lib/features/rest/RestBar.svelte';
+  import WakeControl from '$lib/features/rest/WakeControl.svelte';
   import { initPwa } from '$lib/pwa/registration';
 
   let { children } = $props();
@@ -8,6 +15,91 @@
   let updateAvailable = $state(false);
   let registrationFailed = $state(false);
   let update: (() => Promise<void>) | undefined;
+  let repo: ReturnType<typeof createRestRepository> | undefined;
+  let ready = $state(false);
+  let timerBusy = $state(false);
+  let wakeBusy = $state(false);
+  let restError = $state('');
+  let wakeError = $state('');
+  let timer = $state<RestTimer | null>(null);
+  let view = $state<RestView>({ phase: 'idle', seconds: 0 });
+  let keepAwake = $state(false);
+  let wakeState = $state<WakeStatus>('off');
+
+  onMount(() => {
+    const db = createDatabase();
+    const storage = createRestRepository(db);
+    repo = storage;
+    let leaving = false;
+    const visible = () => !leaving && document.visibilityState === 'visible';
+    const clock = createRestClock({
+      now: () => Date.now(), visible,
+      schedule(callback, delay) {
+        const timeout = window.setTimeout(callback, delay);
+        return () => window.clearTimeout(timeout);
+      },
+      view: (next) => { view = next; },
+      finish: storage.finish,
+      vibrate: () => { if (typeof navigator.vibrate === 'function') navigator.vibrate(200); },
+      error: () => { restError = 'No se pudo guardar el fin del descanso.'; }
+    });
+    const wake = createWakeController({
+      visible,
+      request: typeof navigator.wakeLock?.request === 'function' ? () => navigator.wakeLock.request('screen') : undefined,
+      status: (next) => { wakeState = next; }
+    });
+    const subscription = liveQuery(storage.read).subscribe({
+      next: (state) => {
+        timer = state?.timer ?? null;
+        keepAwake = state?.keepAwake ?? false;
+        clock.setTimer(state?.timer ?? null);
+        wake.setEnabled(keepAwake);
+        ready = true;
+      },
+      error: () => {
+        restError = 'No se pudieron cargar los controles de descanso.';
+        ready = false;
+      }
+    });
+    function sync() { clock.visibilityChanged(); wake.visibilityChanged(); }
+    function leave() { leaving = true; sync(); }
+    function returnToPage() { leaving = false; sync(); }
+    document.addEventListener('visibilitychange', sync);
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', returnToPage);
+    return () => {
+      subscription.unsubscribe();
+      clock.destroy();
+      wake.destroy();
+      document.removeEventListener('visibilitychange', sync);
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', returnToPage);
+      db.close();
+    };
+  });
+
+  async function changeTimer(duration?: RestDuration) {
+    if (!repo || timerBusy) return;
+    timerBusy = true;
+    restError = '';
+    try {
+      if (duration) await repo.start(duration);
+      else if (timer) await repo.stop(timer.id);
+    } catch {
+      restError = 'No se pudo cambiar el temporizador. Inténtalo de nuevo.';
+    } finally {
+      timerBusy = false;
+    }
+  }
+
+  async function toggleWake() {
+    if (!repo || wakeBusy) return;
+    wakeBusy = true;
+    wakeError = '';
+    try { await repo.setKeepAwake(!keepAwake); }
+    catch { wakeError = 'No se pudo guardar el ajuste de pantalla.'; }
+    finally { wakeBusy = false; }
+  }
 
   onMount(() => {
     if (!import.meta.env.PROD) return;
@@ -25,12 +117,16 @@
 </svelte:head>
 
 <a class="skip-link" href="#main-content">Ir al contenido</a>
-<div class="shell">
+<div class="shell flex min-h-dvh flex-col">
   <header class="app-header flex flex-wrap items-center justify-between gap-2">
     <a class="brand control" href="/">Registro de entrenamiento</a>
     <nav aria-label="Navegación principal"><a class="control secondary" href="/settings">Ajustes</a></nav>
+    <div class="w-full">
+      <WakeControl enabled={keepAwake} state={wakeState} disabled={!ready || wakeBusy} toggle={() => void toggleWake()} />
+      {#if wakeError}<p class="text-supporting text-danger" role="alert">{wakeError}</p>{/if}
+    </div>
   </header>
-  <main id="main-content" tabindex="-1">
+  <main id="main-content" tabindex="-1" class="grow">
     {@render children()}
   </main>
   {#if updateAvailable}
@@ -48,4 +144,6 @@
       <p>Disponible sin conexión</p>
     {/if}
   </div>
+  <RestBar {view} disabled={!ready || timerBusy} error={restError}
+    start={(duration) => void changeTimer(duration)} stop={() => void changeTimer()} />
 </div>
