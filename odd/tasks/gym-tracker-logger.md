@@ -12,7 +12,7 @@ Tests: Node test runner, Svelte checks, production build and mobile Chromium smo
 
 ## Tasks
 
-- T1 · S1–S5 · inline (repository, domain, and dependent sheet are one behavior) · functionally verified
+- T1 · S1–S5 · inline (repository, domain, and dependent sheet are one behavior) · functionally verified · `1d4ec53`
 
 ## Log
 
@@ -22,3 +22,4 @@ Tests: Node test runner, Svelte checks, production build and mobile Chromium smo
 - L4: A production Chromium context at 390 CSS px exercised a first session, explicit zero, close and draft reopen, short-session confirmation, cross-routine suggestions, steppers, bulk fill, expandable exact history, and a 56 CSS px save control. With the server stopped and network emulated offline, saved the second session, corrected one set, reloaded and observed the correction and unchanged comparison baseline; no external resources. No physical-device check.
 - L5: Independent verification met S1, S2, S4, S5 and reproduced an S3 stale-write bug after discarding and recreating a draft at the same wall time. Observed targeted RED, then GREEN: use a distinct opaque revision per draft write and preserve compatibility with drafts without that field. Regression covers stale save, discard, and commit with unchanged persisted state, alongside full-photo and shared-workout probes. Typecheck and production build passed; all 21 tests passed.
 - L6: Independent targeted recheck cleared S3. All three stale operations reject and leave serialized data unchanged; the new revision saves to the original workout. Baseline routine and schema behavior matched in the initial independent verification. No physical-device test.
+- L7: Local logger commit `1d4ec53`. Native assessment refused runtime eligibility without an executable continuation; no receipt, switch change, publication, or Step 4 work.
