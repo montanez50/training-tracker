@@ -25,8 +25,10 @@ Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop t
 ## Verify set logging
 
 1. Add an exercise, tap its row, and enter a weight (including `0` for an unloaded set). Close the sheet and reopen it to check the draft. Long setup notes are available under **Notas de la máquina**.
-2. Use **Aplicar a todas** to copy a series, or remove unrecorded rows and explicitly confirm a short session.
+2. Open **Opciones de series** to add a series, copy the expanded series with **Aplicar a todas**, or remove an unrecorded row and explicitly confirm a short session.
 3. Choose **Revisar** after completion to correct the same session. Earlier sessions and their exact sets appear in **Sesiones recientes**. Comparison uses the heaviest set first, then reps; it is not a total-volume score.
+
+Open **Opciones de rutina** to edit an existing exercise or reuse one from another day.
 
 With a running production preview and a local Playwright driver and Chromium installation, the responsive logger checks can be run separately:
 
@@ -45,7 +47,7 @@ Use **Tomar foto** or **Elegir foto** when editing an exercise. If the browser d
 
 Choose **60 s**, **90 s**, or **120 s** to start the timer. Open **Cambiar duración** to replace an active timer, or choose **Detener** to clear it. The timer uses a saved deadline, so navigation and reopening do not reset it. An expired timer shows **Descanso terminado** after reopening; do not rely on background vibration.
 
-**Mantener pantalla encendida** saves a preference, not a guarantee. Its status shows whether the browser actually holds the lock. Recording sets does not require vibration or Wake Lock support.
+Under **Opciones de pantalla**, **Mantener pantalla encendida** saves a preference, not a guarantee. Its status shows whether the browser actually holds the lock. Recording sets does not require vibration or Wake Lock support.
 
 ## Backup and restore
 

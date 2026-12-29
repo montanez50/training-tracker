@@ -128,14 +128,6 @@
 
 <a class="skip-link" href="#main-content">Ir al contenido</a>
 <div class="shell flex min-h-dvh flex-col">
-  <header class="app-header flex flex-wrap items-center justify-between gap-2">
-    <a class="brand control" href="/">Registro de entrenamiento</a>
-    <nav aria-label="Navegación principal"><a class="control quiet" href="/settings">Ajustes</a></nav>
-    <div class="w-full">
-      <WakeControl enabled={keepAwake} state={wakeState} disabled={!ready || wakeBusy} toggle={() => void toggleWake()} />
-      {#if wakeError}<p class="text-supporting text-danger" role="alert">{wakeError}</p>{/if}
-    </div>
-  </header>
   <main id="main-content" tabindex="-1" class="grow">
     {#if dataReplaced}
       <aside class="notice" aria-label="Datos locales">
@@ -162,6 +154,15 @@
       <p>Disponible sin conexión</p>
     {/if}
   </div>
+  <details class="screen-options text-supporting text-muted-ink">
+    <summary>Opciones de pantalla</summary>
+    <WakeControl enabled={keepAwake} state={wakeState} disabled={!ready || wakeBusy} toggle={() => void toggleWake()} />
+  </details>
+  {#if wakeError}<p class="text-supporting text-danger" role="alert">{wakeError}</p>{/if}
   <RestBar {view} disabled={!ready || timerBusy} error={restError}
     start={(duration) => void changeTimer(duration)} stop={() => void changeTimer()} />
 </div>
+
+<style>
+  .screen-options summary { min-height: 48px; padding-block: .75rem; cursor: pointer; }
+</style>

@@ -21,7 +21,7 @@
     { value: 5, short: 'Vie', name: 'Viernes' }, { value: 6, short: 'Sáb', name: 'Sábado' },
     { value: 7, short: 'Dom', name: 'Domingo' }
   ] as const;
-  const dateFormat = new Intl.DateTimeFormat('es', { dateStyle: 'full' });
+  const dateFormat = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' });
   const initialDay = localDay(new Date());
   let today = $state(initialDay);
   let selected = $state<Weekday>(initialDay.weekday);
@@ -171,10 +171,14 @@
 
 <svelte:head><title>Rutina · Registro de entrenamiento</title></svelte:head>
 
-<section class="page-heading">
-  <h1>Rutina</h1>
-  <p>Fecha de entrenamiento: <time datetime={today.date}>{dateFormat.format(new Date(`${today.date}T12:00:00`))}</time>.</p>
-</section>
+<header class="screen-heading routine-header">
+  <h1 class="condensed-title">Rutina</h1>
+  <nav aria-label="Navegación principal"><a class="control quiet" href="/settings">Ajustes</a></nav>
+  <p class="text-supporting font-semibold text-muted-ink">
+    <span class="sr-only">Fecha de entrenamiento: </span>
+    <time datetime={today.date}>{dateFormat.format(new Date(`${today.date}T12:00:00`))}</time>
+  </p>
+</header>
 
 <section aria-labelledby="routine-heading">
   <div class="day-switcher" role="group" aria-label="Día de la rutina">
@@ -187,20 +191,14 @@
     {/each}
   </div>
 
-  <div class="mb-3 mt-4 flex flex-wrap items-center justify-between gap-2">
+  <div class="exercise-heading flex flex-wrap items-center justify-between gap-2">
     <div>
-      <h2 id="routine-heading" class="font-display text-exercise font-bold">Ejercicios</h2>
+      <h2 id="routine-heading" class="font-display text-exercise font-extrabold">Ejercicios</h2>
       {#if selected !== today.weekday}<p class="text-supporting text-muted-ink">Rutina del {dayName.toLowerCase()}</p>{/if}
     </div>
     {#if loaded && !failed}
-      <div class="flex flex-wrap gap-2">
-        <button id="add-exercise" class="control quiet text-ice" type="button" disabled={Boolean(editor) || loggerOpening}
-          onclick={() => open('create')}>Añadir ejercicio</button>
-        {#if choices.length || editor?.mode === 'assign'}
-          <button class="control quiet" type="button" disabled={Boolean(editor) || loggerOpening}
-            onclick={() => open('assign')}>Elegir existente</button>
-        {/if}
-      </div>
+      <button id="add-exercise" class="control quiet add-exercise" type="button" aria-label="Añadir ejercicio"
+        disabled={Boolean(editor) || loggerOpening} onclick={() => open('create')}>+ Añadir</button>
     {/if}
   </div>
 
@@ -224,12 +222,27 @@
       loadPhoto={(id) => db?.photos.get(id) ?? Promise.resolve(undefined)} cancel={() => void close()} />
   {/if}
   {#if loaded && !failed && rows.length}
-    <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="mt-2 grid gap-1">
+    <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="grid gap-2">
       {#each rows as row (row.exercise.id)}
-        <ExerciseRow {row} next={row.exercise.id === nextExerciseId} disabled={Boolean(editor) || loggerOpening} edit={() => open('edit', row)}
+        <ExerciseRow {row} next={row.exercise.id === nextExerciseId} disabled={Boolean(editor) || loggerOpening}
           log={(origin) => void openLogger({ localDate: today.date, routineWeekday: selected, exerciseId: row.exercise.id }, origin)} />
       {/each}
     </ul>
+  {/if}
+  {#if loaded && !failed && (rows.length || choices.length)}
+    <details class="routine-options text-supporting text-muted-ink">
+      <summary>Opciones de rutina</summary>
+      <ul>
+        {#if choices.length}
+          <li><button class="control quiet" type="button" disabled={Boolean(editor) || loggerOpening}
+            onclick={() => open('assign')}>Elegir existente</button></li>
+        {/if}
+        {#each rows as row (row.exercise.id)}
+          <li><button class="control quiet" type="button" disabled={Boolean(editor) || loggerOpening}
+            onclick={() => open('edit', row)}>Editar {exerciseLabel(row.exercise)}</button></li>
+        {/each}
+      </ul>
+    </details>
   {/if}
 </section>
 
@@ -250,15 +263,23 @@
 {/if}
 
 {#if loggerSession && logger}
-  <LoggerSheet session={loggerSession} repository={logger} origin={loggerOrigin} close={(message) => void closeLogger(message)} />
+  <LoggerSheet session={loggerSession} repository={logger} origin={loggerOrigin} today={today.date}
+    close={(message) => void closeLogger(message)} />
 {/if}
 
 <style>
+  .routine-header { padding-block: 8px 12px; }
+  .routine-header time { display: inline-block; }
+  .routine-header time::first-letter { text-transform: uppercase; }
+  .routine-options summary { min-height: 48px; padding-block: .75rem; cursor: pointer; }
+  .routine-options li { overflow-wrap: anywhere; }
+  .exercise-heading { margin-block: 12px 4px; }
+  .add-exercise { color: var(--color-ice); padding-inline: 6px; }
   .day-switcher {
-    display: flex; gap: 0.125rem; overflow-x: auto; margin: 0.25rem -0.25rem;
-    padding: 0.375rem 0.25rem; scrollbar-width: thin;
-    border-bottom: 1px solid var(--color-outline);
+    display: flex; gap: 2px; overflow-x: auto; margin: 0 -0.25rem;
+    padding: 6px 4px 10px; scrollbar-width: thin;
+    border-bottom: 1px solid var(--color-rule);
   }
-  .day { flex: 1 0 3rem; padding-inline: 0.35rem; }
+  .day { flex: 1 0 48px; min-width: 48px; padding-inline: 4px; }
   .day[aria-pressed="true"] { background: var(--color-ice); color: var(--color-ink); border-color: var(--color-ice); }
 </style>

@@ -96,10 +96,11 @@
 </script>
 
 <svelte:head><title>Ajustes · Registro de entrenamiento</title></svelte:head>
-<section class="page-heading">
-  <h1>Ajustes</h1>
+<header class="screen-heading pb-5">
+  <h1 class="condensed-title">Ajustes</h1>
+  <nav aria-label="Navegación principal"><a class="control quiet" href="/">Rutina</a></nav>
   <p>Los datos se guardan en este dispositivo. Si borras los datos del sitio, puedes perderlos.</p>
-</section>
+</header>
 
 <section class="backup-panel surface-panel grid gap-3 p-4" aria-labelledby="backup-title">
   <h2 id="backup-title" class="text-exercise font-semibold">Copias de seguridad</h2>

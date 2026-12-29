@@ -4,8 +4,12 @@
   let { sessions }: { sessions: RecentSession[] } = $props();
 </script>
 
-<details class="rounded-sheet border border-outline-raised bg-slate-sheet px-3">
-  <summary class="min-h-12 cursor-pointer py-3 font-semibold">Sesiones recientes ({sessions.length})</summary>
+<details class="border-t border-rule">
+  <summary class="history-summary text-supporting font-semibold text-muted-ink">
+    Sesiones recientes<span class="sr-only"> ({sessions.length})</span>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+  </summary>
   {#if sessions.length === 0}
     <p class="pb-3 text-supporting text-muted-ink">No hay sesiones anteriores.</p>
   {:else}
@@ -24,3 +28,12 @@
     {/each}
   {/if}
 </details>
+
+<style>
+  .history-summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 48px; padding-block: 12px; cursor: pointer;
+  }
+  .history-summary svg { flex: none; }
+  details[open] > .history-summary svg { transform: rotate(90deg); }
+</style>

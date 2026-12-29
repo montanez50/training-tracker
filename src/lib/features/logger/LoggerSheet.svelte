@@ -9,8 +9,8 @@
   import SetControls from './SetControls.svelte';
   import { describeDate, describeSet } from './labels';
 
-  let { session, repository, origin, close }: {
-    session: LoggerSession; repository: LoggerRepository; origin?: DOMRect; close(message?: string): void;
+  let { session, repository, origin, today, close }: {
+    session: LoggerSession; repository: LoggerRepository; origin?: DOMRect; today: string; close(message?: string): void;
   } = $props();
   let dialog: HTMLDialogElement;
   let rows = $state<Draft['rows']>([]);
@@ -200,18 +200,18 @@
 
 <dialog bind:this={dialog} aria-labelledby="logger-title" class="logger rounded-t-panel bg-raised shadow-panel"
   oncancel={(event) => { event.preventDefault(); void closeWithDraft(); }}>
-  <header class="logger-header items-start gap-2 border-b border-outline-raised px-4 py-3">
+  <header class="logger-header screen-heading">
     <div>
-      <h2 id="logger-title" tabindex="-1" class="display-title">
+      <h2 id="logger-title" tabindex="-1" class="display-title condensed-title">
         {#if session.log}Corregir sesión{:else}Registrar<span class="sr-only"> series</span>{/if}
       </h2>
-      <p class="mt-1 text-supporting text-muted-ink">
+      <p class={session.draft.localDate === today ? 'sr-only' : 'mt-1 text-supporting text-muted-ink'}>
         <time datetime={session.draft.localDate}>{describeDate(session.draft.localDate)}</time>
       </p>
     </div>
     <button type="button" class="control quiet" disabled={busy} onclick={closeWithDraft}>Cerrar</button>
   </header>
-  <div class="logger-body grid gap-3 p-4">
+  <div class="logger-body">
     <section class="machine">
       {#if photoUrl}
         <img bind:this={machinePhoto} class="machine-photo rounded-control bg-ink" src={photoUrl} alt="Foto completa de la máquina" />
@@ -219,16 +219,19 @@
         <div class="photo-placeholder rounded-control bg-ink text-supporting text-muted-ink">Sin foto</div>
       {/if}
       <div class="min-w-0">
-        <h3 class="font-display text-exercise font-bold">{exerciseLabel(session.exercise)}</h3>
+        <h3 class="machine-title font-display">{exerciseLabel(session.exercise)}</h3>
         {#if inlineSetup}
           <p class="text-supporting text-muted-ink">{setupNotes}</p>
         {/if}
-        {#if previous}<p class="text-supporting text-ice">Mejor anterior: {describeSet(previous)}</p>{/if}
+        {#if previous}<p class="text-supporting font-semibold text-ice">Última: {describeSet(previous)}<span class="sr-only">, mejor serie</span></p>{/if}
       </div>
     </section>
 
     <fieldset disabled={busy} class="grid min-w-0 gap-2">
-      <legend class="mb-2 font-display font-bold">Series <span class="text-supporting font-normal text-muted-ink">· objetivo: {session.draft.plannedSets}</span></legend>
+      <legend class="series-legend">
+        <span>Series</span>
+        <span class="text-supporting font-semibold text-muted-ink">Objetivo: {session.draft.plannedSets} × {session.targetReps}</span>
+      </legend>
       {#if session.draft.plannedSets > 50 && rows.length < session.draft.plannedSets}
         <p class="text-supporting text-muted-ink">Puedes añadir más series hasta alcanzar tu objetivo.</p>
       {/if}
@@ -248,13 +251,26 @@
             {#if activeSeries === index}
               <SetControls {row} {index} unit={session.draft.unit} stepMilli={session.exercise.stepMilli}
                 targetReps={session.targetReps} invalid={showInvalid && marked.invalidRows.includes(index)}
-                change={(value) => change(index, value)} apply={() => apply(index)} remove={() => removeSeries(index)} />
+                change={(value) => change(index, value)} />
             {/if}
           </div>
         </section>
       {/each}
-      <button type="button" class="control quiet justify-self-start" onclick={addSeries}>Añadir serie</button>
     </fieldset>
+
+    <RecentSessions sessions={session.recent} />
+    <details class="comparison">
+      <summary class="control quiet text-supporting">Opciones de series</summary>
+      <div class="flex flex-wrap items-center gap-x-2">
+        <button type="button" class="control quiet text-supporting" disabled={busy} onclick={addSeries}>Añadir serie</button>
+        {#if activeSeries >= 0 && activeSeries < rows.length}
+          <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => apply(activeSeries)}
+            aria-label={`Aplicar a todas las series los valores de la serie ${activeSeries + 1}`}>Aplicar a todas</button>
+          <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => removeSeries(activeSeries)}
+            aria-label={`Quitar serie ${activeSeries + 1}`}>Quitar serie {activeSeries + 1}</button>
+        {/if}
+      </div>
+    </details>
 
     {#if setupNotes && !inlineSetup}
       <details class="comparison">
@@ -263,8 +279,8 @@
       </details>
     {/if}
 
-    <section class="comparison grid gap-1" aria-label="Comparación de la mejor serie">
-      <h3 class="text-supporting font-semibold">Mejor serie frente a la sesión anterior</h3>
+    <details class="comparison">
+      <summary class="control quiet text-supporting">Comparación de la mejor serie</summary>
       {#if comparison === 'first'}
         <p class="text-supporting text-muted-ink">Primera sesión · Sin comparación</p>
       {:else if comparison === 'pending'}
@@ -283,8 +299,7 @@
       {/if}
       {#if previous}<p class="text-supporting text-muted-ink">Anterior: {describeSet(previous)}</p>{/if}
       {#if current}<p class="text-supporting">Ahora: {describeSet(current)}</p>{/if}
-    </section>
-    <RecentSessions sessions={session.recent} />
+    </details>
     {#if needsDiscard && confirm !== 'discard'}
       <button type="button" class="control quiet justify-self-start" disabled={busy}
         onclick={() => { confirm = 'discard'; error = ''; }}>Descartar borrador</button>
@@ -318,25 +333,44 @@
 
 <style>
   .logger {
-    position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 40rem); color: var(--color-paper);
-    max-width: 100%; max-height: 94dvh; border: 1px solid var(--color-outline-raised); overflow: hidden;
-    background: linear-gradient(160deg, var(--color-raised), var(--color-slate-sheet)); overflow-wrap: anywhere;
+    position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 28rem); color: var(--color-paper);
+    max-width: 100%; height: min(100dvh, 54rem); max-height: 100dvh;
+    border: 1px solid var(--color-outline); overflow: hidden;
+    background: #0e1721; overflow-wrap: anywhere;
   }
   .logger[open] { display: flex; flex-direction: column; animation: sheet-in var(--panel-duration) var(--motion-out); }
   @keyframes sheet-in { from { transform: translateY(1.25rem); opacity: .72; } to { transform: none; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .logger[open] { animation: none; } }
   .logger::backdrop { background: #0000009c; }
-  .logger-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .logger-body { overflow: auto; overscroll-behavior: contain; min-height: 0; }
-  .logger-footer { padding: 0.75rem 1rem max(0.75rem, env(safe-area-inset-bottom)); background: var(--color-slate-sheet); }
+  .logger-header { padding: max(16px, env(safe-area-inset-top)) 20px 18px; min-height: 100px; }
+  .logger-body {
+    display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0;
+    overflow: auto; overscroll-behavior: contain; padding: 20px 20px 12px;
+    border-top: 1px solid var(--color-outline-raised); border-radius: 24px 24px 0 0;
+    background: var(--color-slate-sheet);
+  }
+  .logger-body > * { flex: none; }
+  .logger-footer { padding: 0.75rem 20px max(0.75rem, env(safe-area-inset-bottom)); background: var(--color-slate-sheet); }
   .logger header, .logger-footer { flex-shrink: 0; }
   .logger .secondary { border-color: var(--color-outline-raised); }
   .save-action { min-height: 56px; padding-block: 6px; line-height: 1.15; }
-  .machine { display: grid; gap: 0.75rem; grid-template-columns: min(112px, 36%) minmax(0, 1fr); align-items: center; }
+  .machine {
+    display: grid; gap: 12px; grid-template-columns: min(112px, 36%) minmax(0, 1fr);
+    align-items: center; min-height: 116px; padding-bottom: 16px; border-bottom: 1px solid var(--color-rule);
+  }
+  .machine-title {
+    font-size: 1.625rem; line-height: 1.13; font-weight: 900; letter-spacing: -.04em;
+    inline-size: 116%; transform: scaleX(.86); transform-origin: left;
+  }
   .machine-photo { width: 100%; max-height: 104px; object-fit: contain; }
   .photo-placeholder { min-height: 80px; display: grid; place-items: center; padding: 4px; text-align: center; }
-  .series { border-bottom: 1px solid var(--color-outline); min-inline-size: 0; }
+  .series { border-bottom: 1px solid var(--color-rule); min-inline-size: 0; }
   .series.surface-panel { border-color: var(--color-outline-raised); }
+  .series-legend {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+    width: 100%; gap: 4px 12px; margin-bottom: 8px; font-weight: 800;
+  }
+  .series-legend > span:first-child { font-size: 1.125rem; }
   .series-summary {
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 1rem; align-items: center;
     gap: .5rem; padding: .5rem .75rem; width: 100%; min-height: 48px; text-align: start;
@@ -344,15 +378,17 @@
   }
   .series-value { text-align: end; }
   .series-chevron { grid-column: 3; inline-size: 1rem; block-size: 1rem; color: var(--color-muted-ink); }
-  .comparison { padding: .75rem; border-block-start: 1px solid var(--color-outline); }
+  .comparison { padding: .75rem; border-block-start: 1px solid var(--color-rule); }
   summary.control { display: list-item; padding-inline: 0; text-align: start; cursor: pointer; }
   @media (max-width: 380px) {
     .logger-header, .logger-body, .logger-footer { padding-inline: 12px; }
-    .logger-header { gap: 6px; padding-block: 8px; }
+    .logger-header { gap: 6px; padding-block: max(8px, env(safe-area-inset-top)) 8px; min-height: auto; }
+    .logger-header .display-title { font-size: clamp(1.5rem, 10vw, 2.5rem); }
     .logger-header .control { padding-inline: 6px; }
     .logger-body { padding-block: 12px; gap: 12px; }
     .logger-footer { padding-block: 8px max(8px, env(safe-area-inset-bottom)); }
-    .machine { grid-template-columns: min(88px, 30%) minmax(0, 1fr); gap: 8px; }
+    .machine { grid-template-columns: min(88px, 30%) minmax(0, 1fr); gap: 8px; min-height: auto; padding-bottom: 8px; }
+    .machine-title { font-size: 1.125rem; }
     .series-summary { padding: 6px 12px; }
   }
   @media (max-height: 26rem) {
