@@ -11,7 +11,7 @@ Tests: Node, Svelte checks, production build and mobile Chromium; forecast ~620 
 
 ## Tasks
 
-- T1 · S1–S4 · inline (photo processing and transactional editor are one dependent flow) · functionally verified
+- T1 · S1–S4 · inline (photo processing and transactional editor are one dependent flow) · functionally verified · `817d75e`
 
 ## Log
 
@@ -20,3 +20,4 @@ Tests: Node, Svelte checks, production build and mobile Chromium; forecast ~620 
 - L3: RED: focused test could not load the missing photo modules. GREEN: five photo tests and 26 total passed, with `npm run check` and `npm run build`; build retained generated warnings. Tests cover dimensions/crop, exact-byte deduplication, shared references, rollback during orphan deletion, stable history and stale recrop rejection.
 - L4: Mobile Chromium at 390 CSS px used synthetic inputs: empty camera selection and invalid file retained the form; EXIF 6 turned a 2000 × 1200 JPEG into a 960 × 1600 full image without the orientation tag; simulated missing WebP produced JPEG without upscaling. Real canvas recropping changed persisted thumbnail bytes without changing full bytes. With the server stopped, the 240 × 200 thumbnail and 960 × 1600 logger image decoded after reload; no external requests. Native camera and physical phone behavior not checked.
 - L5: Independent verifier met S1–S4 without blockers. The no-photo transcript matched baseline `7e92ddd`; two connections preserved shared/winning photo bundles and byte-identical rollback. Parent reran all five verifier probes in its scratch copy, then added durable codec/concurrency/rollback cases. Typecheck and all 29 tests passed.
+- L6: Local photo commit `817d75e`. Native review refused runtime eligibility without an executable continuation; no receipt, switch change, publication, or Step 5 work.
