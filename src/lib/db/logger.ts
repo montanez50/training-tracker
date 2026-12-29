@@ -1,10 +1,11 @@
 import { Dexie } from 'dexie';
 import type { Draft, Exercise, ExerciseLog, RoutineEntry, WeightUnit } from '../domain/types.ts';
 import { isWeekday, isWorkoutDate } from '../domain/workout-date.ts';
-import { collectSets, emptySetRow, weightText } from '../domain/sets.ts';
+import { collectSets, emptySetRow, matchesSavedSettings, weightText } from '../domain/sets.ts';
 import { topSet } from '../domain/progress.ts';
 import type { TrackerDatabase } from './schema.ts';
 import { findWorkout, getWorkoutForDate } from './workouts.ts';
+import { requireGeneration } from './generation.ts';
 
 export type LoggerKey = Pick<Draft, 'localDate' | 'routineWeekday' | 'exerciseId'>;
 type Baseline = ExerciseLog['comparisonBaseline'];
@@ -54,7 +55,7 @@ function sameBaseline(first: Baseline, second: Baseline) {
     first.topSet.unit === second.topSet.unit;
 }
 
-export function createLoggerRepository(db: TrackerDatabase) {
+export function createLoggerRepository(db: TrackerDatabase, generation?: string) {
   async function findLog(key: LoggerKey) {
     const workout = await findWorkout(db, key.localDate, key.routineWeekday);
     const log = workout ? await db.exerciseLogs.get([workout.id, key.exerciseId]) : undefined;
@@ -92,7 +93,8 @@ export function createLoggerRepository(db: TrackerDatabase) {
   return {
     read(key: LoggerKey): Promise<LoggerSession> {
       const id = draftKey(key);
-      return db.transaction('r', [db.drafts, db.workouts, db.exerciseLogs, db.exercises, db.routineEntries, db.photos], async () => {
+      return db.transaction('r', [db.drafts, db.workouts, db.exerciseLogs, db.exercises, db.routineEntries, db.photos, db.appState], async () => {
+        await requireGeneration(db, generation);
         const [{ exercise, entry }, { workout, log }, savedDraft] = await Promise.all([
           authenticExercise(key), findLog(key), db.drafts.get(id)
         ]);
@@ -116,7 +118,8 @@ export function createLoggerRepository(db: TrackerDatabase) {
     async persistDraft(draft: Draft, expectedDraftRevision: DraftRevision) {
       const id = draftKey(draft);
       validateUnit(draft.unit);
-      return db.transaction('rw', db.drafts, db.workouts, db.exerciseLogs, db.exercises, db.routineEntries, async () => {
+      return db.transaction('rw', [db.drafts, db.workouts, db.exerciseLogs, db.exercises, db.routineEntries, db.appState], async () => {
+        await requireGeneration(db, generation);
         const [{ log }] = await Promise.all([findLog(draft), authenticExercise(draft)]);
         const stored = await checkDraft(draft, expectedDraftRevision, log);
         // A wall-clock timestamp can recur after the draft is deleted and recreated.
@@ -129,7 +132,8 @@ export function createLoggerRepository(db: TrackerDatabase) {
 
     async discardDraft(key: LoggerKey, expectedDraftRevision: DraftRevision) {
       const id = draftKey(key);
-      await db.transaction('rw', db.drafts, async () => {
+      await db.transaction('rw', db.drafts, db.appState, async () => {
+        await requireGeneration(db, generation);
         const stored = await db.drafts.get(id);
         if (revisionOf(stored) !== expectedDraftRevision) throw new LoggerConflict();
         if (stored) await db.drafts.delete(id);
@@ -159,10 +163,11 @@ export function createLoggerRepository(db: TrackerDatabase) {
       if (invalidRows.length) throw new RangeError('Invalid set');
       if (!sets.length) throw new RangeError('No complete sets');
       if (sets.length < draft.plannedSets && !acceptPartial) throw new RangeError('Partial session requires confirmation');
-      return db.transaction('rw', db.drafts, db.workouts, db.exerciseLogs, db.routineEntries, db.exercises, async () => {
+      return db.transaction('rw', [db.drafts, db.workouts, db.exerciseLogs, db.routineEntries, db.exercises, db.appState], async () => {
+        await requireGeneration(db, generation);
         const [{ workout, log }] = await Promise.all([findLog(draft), authenticExercise(draft)]);
         await checkDraft(draft, expectedDraftRevision, log);
-        if (log && (draft.plannedSets !== log.plannedSets || log.sets[0]?.unit !== draft.unit)) {
+        if (log && !matchesSavedSettings(draft, log)) {
           throw new LoggerConflict();
         }
         const latest = log ? undefined : (await previousLogs(draft, workout?.id, null, 1))[0];

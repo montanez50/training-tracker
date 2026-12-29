@@ -1,12 +1,13 @@
 import type { AppState } from '../domain/types.ts';
 import type { TrackerDatabase } from './schema.ts';
+import { initialGeneration, requireGeneration } from './generation.ts';
 
 export type RestTimer = NonNullable<AppState['timer']>;
 export type RestDuration = RestTimer['durationSeconds'];
 export const restPresets = [60, 90, 120] as const;
 
 function initialState(): AppState {
-  return { key: 'main', keepAwake: false, dataGeneration: crypto.randomUUID(), timer: null };
+  return { key: 'main', keepAwake: false, dataGeneration: initialGeneration, timer: null };
 }
 
 export function createRestRepository(db: TrackerDatabase) {
@@ -14,9 +15,10 @@ export function createRestRepository(db: TrackerDatabase) {
   return {
     read,
 
-    async start(durationSeconds: RestDuration, startAt?: number) {
+    async start(durationSeconds: RestDuration, startAt?: number, generation?: string) {
       if (!restPresets.includes(durationSeconds)) throw new RangeError('Invalid rest duration');
       return db.transaction('rw', db.appState, async () => {
+        await requireGeneration(db, generation);
         const state = await read() ?? initialState();
         const timer = { id: crypto.randomUUID(), durationSeconds,
           deadlineAt: (startAt ?? Date.now()) + durationSeconds * 1000, finishedAt: null };
@@ -44,8 +46,9 @@ export function createRestRepository(db: TrackerDatabase) {
       });
     },
 
-    async setKeepAwake(enabled: boolean) {
+    async setKeepAwake(enabled: boolean, generation?: string) {
       await db.transaction('rw', db.appState, async () => {
+        await requireGeneration(db, generation);
         const state = await read() ?? initialState();
         if (state.keepAwake !== enabled) await db.appState.put({ ...state, keepAwake: enabled });
       });

@@ -1,6 +1,6 @@
 # Training Tracker
 
-An offline-first gym tracker for mobile browsers. The interface is in Spanish. This release includes local weekday routines, set logging, corrections, recent exercise history, exercise photos, and rest controls. Backups are not implemented yet.
+An offline-first gym tracker for mobile browsers. The interface is in Spanish. It supports local weekday routines, set logging, corrections, exercise history and photos, rest controls, and backup and restore.
 
 ## Run locally
 
@@ -37,6 +37,12 @@ Use **Tomar foto** or **Elegir foto** when editing an exercise. If the browser d
 Choose **60 s**, **90 s**, or **120 s** to start or replace the only active timer. **Detener** clears it. The timer uses a saved deadline, so navigation and reopening do not reset it. An expired timer shows **Descanso terminado** after reopening; do not rely on background vibration.
 
 **Mantener pantalla encendida** saves a preference, not a guarantee. Its status shows whether the browser actually holds the lock. Recording sets does not require vibration or Wake Lock support.
+
+## Backup and restore
+
+In **Ajustes**, choose **Exportar JSON** for a dated copy of routines, exercises, logs, drafts, photos, and the screen preference. Photos are included; store the file privately. Backups do not include a running timer.
+
+Choose **Restaurar JSON** to validate a copy and compare its counts with your current data. You can export the current data or cancel without changing anything. **Reemplazar datos locales** is replace-only and stops the timer. Unsupported, invalid, or oversized files (over 32 MB) are rejected. If the device cannot write an otherwise valid copy, the existing dataset is retained.
 
 ## Static hosting
 

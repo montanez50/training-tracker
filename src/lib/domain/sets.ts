@@ -1,7 +1,11 @@
-import type { Draft, RecordedSet, WeightUnit } from './types.ts';
+import type { Draft, ExerciseLog, RecordedSet, WeightUnit } from './types.ts';
 
 type Row = Draft['rows'][number];
 export const emptySetRow = (): Row => ({ weightText: '', repsText: '' });
+
+export function matchesSavedSettings(draft: Draft, log: ExerciseLog) {
+  return draft.plannedSets === log.plannedSets && draft.unit === log.sets[0]?.unit;
+}
 
 export function parseWeight(text: string) {
   if (!/^\d+(?:[.,]\d{1,3})?$/.test(text.trim())) return null;

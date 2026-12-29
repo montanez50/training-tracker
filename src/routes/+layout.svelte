@@ -1,8 +1,9 @@
 <script lang="ts">
   import '../app.css';
-  import { onMount } from 'svelte';
+  import { onMount, setContext } from 'svelte';
   import { liveQuery } from 'dexie';
   import { createDatabase } from '$lib/db/schema';
+  import { generationContext, initialGeneration } from '$lib/db/generation';
   import { createRestRepository, type RestDuration, type RestTimer } from '$lib/db/rest';
   import { createRestClock, type RestView } from '$lib/features/rest/clock';
   import { createWakeController, type WakeStatus } from '$lib/features/rest/wake';
@@ -25,6 +26,10 @@
   let view = $state<RestView>({ phase: 'idle', seconds: 0 });
   let keepAwake = $state(false);
   let wakeState = $state<WakeStatus>('off');
+  let dataGeneration = $state(initialGeneration);
+  let dataReady = $state(false);
+  let dataReplaced = $state(false);
+  setContext(generationContext, () => dataGeneration);
 
   onMount(() => {
     const db = createDatabase();
@@ -50,6 +55,10 @@
     });
     const subscription = liveQuery(storage.read).subscribe({
       next: (state) => {
+        const generation = state?.dataGeneration ?? initialGeneration;
+        if (dataReady && generation !== dataGeneration) dataReplaced = true;
+        dataGeneration = generation;
+        dataReady = true;
         timer = state?.timer ?? null;
         keepAwake = state?.keepAwake ?? false;
         clock.setTimer(state?.timer ?? null);
@@ -59,6 +68,7 @@
       error: () => {
         restError = 'No se pudieron cargar los controles de descanso.';
         ready = false;
+        dataReady = true;
       }
     });
     function sync() { clock.visibilityChanged(); wake.visibilityChanged(); }
@@ -83,7 +93,7 @@
     timerBusy = true;
     restError = '';
     try {
-      if (duration) await repo.start(duration);
+      if (duration) await repo.start(duration, undefined, dataGeneration);
       else if (timer) await repo.stop(timer.id);
     } catch {
       restError = 'No se pudo cambiar el temporizador. Inténtalo de nuevo.';
@@ -96,7 +106,7 @@
     if (!repo || wakeBusy) return;
     wakeBusy = true;
     wakeError = '';
-    try { await repo.setKeepAwake(!keepAwake); }
+    try { await repo.setKeepAwake(!keepAwake, dataGeneration); }
     catch { wakeError = 'No se pudo guardar el ajuste de pantalla.'; }
     finally { wakeBusy = false; }
   }
@@ -127,7 +137,15 @@
     </div>
   </header>
   <main id="main-content" tabindex="-1" class="grow">
-    {@render children()}
+    {#if dataReplaced}
+      <aside class="notice" aria-label="Datos locales">
+        <p role="status">Se reemplazaron los datos locales. La vista se actualizó con la copia restaurada.</p>
+        <button type="button" class="control secondary" onclick={() => { dataReplaced = false; }}>Entendido</button>
+      </aside>
+    {/if}
+    {#if dataReady}
+      {#key dataGeneration}{@render children()}{/key}
+    {/if}
   </main>
   {#if updateAvailable}
     <aside class="notice" aria-label="Actualización">

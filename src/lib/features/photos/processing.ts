@@ -1,5 +1,5 @@
 import {
-  MAX_PHOTO_BYTES, MAX_PHOTO_PIXELS, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, resizedDimensions, type PreparedPhoto
+  MAX_PHOTO_BYTES, MAX_PHOTO_PIXELS, PHOTO_LONG_EDGE, THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, resizedDimensions, type PreparedPhoto
 } from '../../domain/photos.ts';
 import type { Crop, Photo } from '../../domain/types.ts';
 
@@ -50,6 +50,54 @@ async function decode(blob: Blob) {
     URL.revokeObjectURL(url);
     throw cause;
   }
+}
+
+function encodedSize(bytes: Uint8Array, mime: string) {
+  const le16 = (i: number) => bytes[i] | (bytes[i + 1] << 8);
+  const le24 = (i: number) => le16(i) | (bytes[i + 2] << 16);
+  const be16 = (i: number) => (bytes[i] << 8) | bytes[i + 1];
+  if (mime === 'image/webp' && bytes.length >= 25) {
+    const chunk = String.fromCharCode(...bytes.subarray(12, 16));
+    if (chunk === 'VP8X' && bytes.length >= 30) return { width: le24(24) + 1, height: le24(27) + 1 };
+    if (chunk === 'VP8L' && bytes[20] === 0x2f) {
+      const bits = le16(21) | (le16(23) << 16);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+    if (chunk === 'VP8 ' && bytes.length >= 30 && bytes[23] === 0x9d && bytes[24] === 1 && bytes[25] === 0x2a) {
+      return { width: le16(26) & 0x3fff, height: le16(28) & 0x3fff };
+    }
+  }
+  if (mime === 'image/jpeg') {
+    let offset = 2;
+    while (offset + 4 <= bytes.length && bytes[offset++] === 0xff) {
+      while (bytes[offset] === 0xff) offset++;
+      const marker = bytes[offset++];
+      if (marker === 0xda || marker === 0xd9) break;
+      const length = be16(offset);
+      if (length < 2 || offset + length > bytes.length) break;
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker) && length >= 8) {
+        return { width: be16(offset + 5), height: be16(offset + 3) };
+      }
+      offset += length;
+    }
+  }
+  return null;
+}
+
+export async function inspectStoredImage(blob: Blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (imageFormat(bytes.subarray(0, 128)) !== blob.type) throw new PhotoInputError('format');
+  // Backups are untrusted: bound the compressed header's dimensions before native raster allocation.
+  const size = encodedSize(bytes, blob.type);
+  if (!size || !size.width || !size.height || Math.max(size.width, size.height) > PHOTO_LONG_EDGE) {
+    throw new PhotoInputError('dimensions');
+  }
+  const raster = await decode(blob);
+  try {
+    if (raster.width !== size.width || raster.height !== size.height) throw new PhotoInputError('dimensions');
+    return size;
+  }
+  finally { raster.close(); }
 }
 
 async function render(width: number, height: number, draw: (context: CanvasRenderingContext2D) => void) {

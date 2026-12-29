@@ -4,6 +4,7 @@ import { isWeekday, isWorkoutDate } from '../domain/workout-date.ts';
 import type { PhotoChange, PreparedPhoto } from '../domain/photos.ts';
 import type { TrackerDatabase } from './schema.ts';
 import { attachPhoto, removeOrphanedPhoto, requireSamePhoto } from './photos.ts';
+import { requireGeneration } from './generation.ts';
 import { findWorkout } from './workouts.ts';
 
 export type RoutineRow = {
@@ -38,7 +39,7 @@ function normalizeExercise(details: ExerciseDetails): ExerciseDetails {
   };
 }
 
-export function createRoutineRepository(db: TrackerDatabase) {
+export function createRoutineRepository(db: TrackerDatabase, generation?: string) {
   function ordered(weekday: Weekday) {
     return db.routineEntries.where('[weekday+sortOrder]').between(
       [weekday, Dexie.minKey], [weekday, Dexie.maxKey], true, true
@@ -60,7 +61,8 @@ export function createRoutineRepository(db: TrackerDatabase) {
       const id = crypto.randomUUID();
       const now = Date.now();
       const tables = photo ? [db.exercises, db.routineEntries, db.photos] : [db.exercises, db.routineEntries];
-      await db.transaction('rw', tables, async () => {
+      await db.transaction('rw', [...tables, db.appState], async () => {
+        await requireGeneration(db, generation);
         const fields = photo ? await attachPhoto(db, photo) : { photoId: null, crop: null, thumbnail: null };
         await db.exercises.add({ ...clean, ...fields, id, createdAt: now, updatedAt: now });
         await append(weekday, id, targets);
@@ -70,7 +72,8 @@ export function createRoutineRepository(db: TrackerDatabase) {
 
     async assign(weekday: Weekday, exerciseId: string, targets: Targets) {
       verifyAssignment(weekday, targets);
-      return db.transaction('rw', db.exercises, db.routineEntries, async () => {
+      return db.transaction('rw', db.exercises, db.routineEntries, db.appState, async () => {
+        await requireGeneration(db, generation);
         if (!await db.exercises.get(exerciseId)) throw new Error('Exercise not found');
         const existing = await db.routineEntries.get([weekday, exerciseId]);
         if (existing) {
@@ -88,7 +91,8 @@ export function createRoutineRepository(db: TrackerDatabase) {
       verifyAssignment(weekday, targets);
       const clean = normalizeExercise(details);
       const tables = photo ? [db.exercises, db.routineEntries, db.photos] : [db.exercises, db.routineEntries];
-      await db.transaction('rw', tables, async () => {
+      await db.transaction('rw', [...tables, db.appState], async () => {
+        await requireGeneration(db, generation);
         let prior: Exercise | undefined;
         if (photo) {
           prior = await db.exercises.get(exerciseId);
@@ -107,7 +111,10 @@ export function createRoutineRepository(db: TrackerDatabase) {
     },
 
     remove(weekday: Weekday, exerciseId: string) {
-      return db.routineEntries.delete([weekday, exerciseId]);
+      return db.transaction('rw', db.routineEntries, db.appState, async () => {
+        await requireGeneration(db, generation);
+        await db.routineEntries.delete([weekday, exerciseId]);
+      });
     },
 
     listExercises() {

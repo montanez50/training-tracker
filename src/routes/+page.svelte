@@ -1,8 +1,9 @@
 <script lang="ts">
   import { browser } from '$app/environment';
   import { liveQuery } from 'dexie';
-  import { onMount, tick } from 'svelte';
+  import { getContext, onMount, tick } from 'svelte';
   import { createDatabase } from '$lib/db/schema';
+  import { generationContext, initialGeneration } from '$lib/db/generation';
   import { createRoutineRepository, type RoutineRow } from '$lib/db/routines';
   import { createLoggerRepository, type LoggerKey, type LoggerSession } from '$lib/db/logger';
   import { localDay } from '$lib/domain/workout-date';
@@ -38,8 +39,9 @@
   let trigger: HTMLElement | null = null;
 
   const db = browser ? createDatabase() : null;
-  const routines = db && createRoutineRepository(db);
-  const logger = db && createLoggerRepository(db);
+  const generation = getContext<() => string>(generationContext)?.() ?? initialGeneration;
+  const routines = db && createRoutineRepository(db, generation);
+  const logger = db && createLoggerRepository(db, generation);
   const choices = $derived(library.filter((exercise) => !rows.some((row) => row.exercise.id === exercise.id)));
   const dayName = $derived(weekdays[selected - 1].name);
 
