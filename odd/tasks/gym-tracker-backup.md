@@ -11,7 +11,7 @@ Tests: Node and fake IndexedDB, Svelte checks, production build and isolated Chr
 
 ## Tasks
 
-- T1 · S1–S4 · inline (validation, restore and generation fencing share one transaction contract) · functionally verified
+- T1 · S1–S4 · inline (validation, restore and generation fencing share one transaction contract) · functionally verified · `8c43e6f`
 
 ## Log
 
@@ -21,3 +21,4 @@ Tests: Node and fake IndexedDB, Svelte checks, production build and isolated Chr
 - L4: In isolated 390 CSS px Chromium contexts, exported a real WebP photo and three sets, rejected malformed input, previewed and canceled without writes, exported current data before replace, then restored to a fresh context. A second open tab abandoned a stale editor after replacement. JPEG bytes validated separately. With the server stopped, an offline reload decoded restored thumbnail/full photo and read a stored set, with no external requests. No physical-device check.
 - L5: Independent S1/S3/S4 met, and the no-restore transcript matched the baseline. S2 found two rejected-input gaps: correction drafts incompatible with their saved logs and unreferenced photo bytes. Observed RED on both; GREEN after sharing the saved-settings invariant with the logger and requiring full-image references. Removed routine memberships do not prevent retaining legitimate history or drafts. Focused cases, typecheck, build and 44 tests passed.
 - L6: Targeted independent S2 recheck cleared both blockers. Invalid files left stored state byte-identical, and a valid round trip kept drafts and logs outside routine membership. No broader sweep or physical-device test.
+- L7: Local backup commit `8c43e6f`. Native review refused runtime eligibility without an executable continuation. No receipt, switch change, publication, or Step 7 work.
