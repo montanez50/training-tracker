@@ -14,24 +14,26 @@
 </script>
 
 <li class="exercise-row rounded-sheet bg-slate-sheet p-3">
-  {#if photo}
-    <img class="exercise-thumbnail rounded-control" src={photo} alt="Foto de la máquina" width="96" height="80" />
-  {:else}
-    <div class="exercise-thumbnail grid place-items-center rounded-control bg-ink px-1 text-center text-supporting text-muted-ink">
-      Sin foto
-    </div>
-  {/if}
-  <div class="min-w-0">
-    <h3 class="break-words text-exercise font-semibold">{exerciseLabel(row.exercise)}</h3>
-    <p class="text-supporting text-muted-ink">{row.entry.targetSets} series · {row.entry.targetReps} repeticiones</p>
-    {#if row.previousSet}
-      <p class="text-supporting text-muted-ink">
-        Última serie: {format.format(row.previousSet.weightMilli / 1000)} {row.previousSet.unit} × {row.previousSet.reps}
-      </p>
+  <div class="row-content">
+    {#if photo}
+      <img class="exercise-thumbnail rounded-control" src={photo} alt="Foto de la máquina" width="96" height="80" />
     {:else}
-      <p class="text-supporting text-muted-ink">Sin sesiones previas</p>
+      <div class="exercise-thumbnail grid place-items-center rounded-control bg-ink px-1 text-center text-supporting text-muted-ink">
+        Sin foto
+      </div>
     {/if}
-    {#if row.completed}<p class="text-supporting text-progress-up">Completado hoy</p>{/if}
+    <div class="row-details">
+      <h3 class="text-exercise font-semibold">{exerciseLabel(row.exercise)}</h3>
+      <p class="text-supporting text-muted-ink">{row.entry.targetSets} series · {row.entry.targetReps} repeticiones</p>
+      {#if row.previousSet}
+        <p class="text-supporting text-muted-ink">
+          Última serie: {format.format(row.previousSet.weightMilli / 1000)} {row.previousSet.unit} × {row.previousSet.reps}
+        </p>
+      {:else}
+        <p class="text-supporting text-muted-ink">Sin sesiones previas</p>
+      {/if}
+      {#if row.completed}<p class="text-supporting text-progress-up">Completado hoy</p>{/if}
+    </div>
   </div>
   <div class="row-actions grid gap-2">
     <button class="control secondary" onclick={log} {disabled}
@@ -52,10 +54,17 @@
 </li>
 
 <style>
-  .exercise-row { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: center; gap: 0.75rem; }
-  .exercise-thumbnail { width: 6rem; height: 5rem; object-fit: cover; }
+  .exercise-row, .row-content { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+  .exercise-row { overflow-wrap: anywhere; }
+  .row-content { flex: 1 1 13.5rem; min-inline-size: 0; }
+  .row-details { flex: 1 1 7rem; min-inline-size: 0; }
+  .exercise-thumbnail {
+    inline-size: 96px; max-inline-size: 100%; block-size: auto; flex: 0 0 auto;
+    aspect-ratio: 6 / 5; object-fit: cover;
+  }
+  .row-actions { flex: 0 1 auto; min-inline-size: 0; margin-inline-start: auto; }
   @media (max-width: 22rem) {
-    .exercise-row { grid-template-columns: 6rem minmax(0, 1fr); }
-    .row-actions { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
+    .row-actions { display: flex; flex: 1 1 100%; flex-wrap: wrap; }
+    .row-actions .control { flex: 1 1 auto; }
   }
 </style>
