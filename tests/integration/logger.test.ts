@@ -41,6 +41,20 @@ test('decimals and steppers are exact; bulk entry saves identical individual set
   assert.equal(applyToAll([empty], 0), null);
 });
 
+test('copy fills only trimmed blank rows; explicit replacement changes only different rows', () => {
+  const source = { weightText: '0', repsText: '10' };
+  const complete = { weightText: '40', repsText: '8' };
+  const weightOnly = { weightText: ' 35 ', repsText: ' ' };
+  const repsOnly = { weightText: ' ', repsText: '9' };
+  const blank = { weightText: ' \t', repsText: ' ' };
+  const input = [complete, source, weightOnly, repsOnly, blank, { ...source }];
+  assert.deepEqual(applyToAll(input, 1), [complete, source, weightOnly, repsOnly, source, source]);
+  assert.deepEqual(applyToAll(input, 1, 'replace'), input.map(() => source));
+  assert.equal(applyToAll(input, 2), null);
+  assert.equal(applyToAll(input, 3, 'replace'), null);
+  assert.deepEqual(input, [complete, source, weightOnly, repsOnly, blank, source]);
+});
+
 test('top sets rank by weight before reps, compare lexicographically, and reject mismatched units', () => {
   const set = (weightMilli: number, reps: number, unit: 'kg' | 'lb' = 'kg') => ({ weightMilli, reps, unit });
   const previous = set(45000, 10);

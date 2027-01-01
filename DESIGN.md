@@ -22,3 +22,5 @@ Place exercise reuse alongside adding, as a muted text action without a backgrou
 Prioritize thumbnails in the first three exercise rows. Delay later thumbnails until they approach the viewport, preserving their dimensions while they load.
 
 Keep the rest dock outside the logger. Move focus between the chosen preset and Stop when the user starts or stops a countdown without moving focus elsewhere. The backup comparison and its actions must fit at 320 CSS px with text scaled to 200%. Match the browser theme color to the root canvas.
+
+Distinguish target reps from actual reps. Protect entered sets by default, keep destructive set changes explicit and reversible until the next edit, and place draft actions at session level. Confirmation focus starts on the prompt rather than the commit action.

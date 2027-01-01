@@ -19,9 +19,23 @@ const inputWidths = (field) => field.evaluate((input) => {
   };
 });
 
+const focused = (locator) => locator.evaluate((item) => item === document.activeElement);
+const series = (page, number) => page.getByRole('button', { name: new RegExp(`^Serie ${number},`) });
+const field = (page, name, number) => page.locator(`#set-${name}-${number - 1}`);
+
+async function openExample(page, button) {
+  await button('Martes').click();
+  await button('Añadir ejercicio').click();
+  await page.locator('[name=nickname]').fill('Remo T');
+  await button('Guardar').click();
+  await button('Registrar series de Remo T').click();
+}
+
 for (const [width, height, scale, notes] of [
   [390, 844, '100%', 'Asiento 4'],
+  [390, 844, '200%', `${longNotes} ${longNotes}`],
   [320, 568, '100%', `${longNotes} ${longNotes}`],
+  [320, 568, '200%', `${longNotes} ${longNotes}`],
   [320, 844, '200%', 'Asiento 4'],
   [320, 844, '200%', 'Asiento 4; pies apoyados y hombros bien bajos.']
 ]) {
@@ -37,7 +51,8 @@ for (const [width, height, scale, notes] of [
       await page.goto(url);
       await button('Martes').click();
       await button('Añadir ejercicio').click();
-      await page.locator('[name=nickname]').fill('Polea alta');
+      const machine = height === 568 && scale === '200%' ? 'Polea independiente' : 'Polea alta';
+      await page.locator('[name=nickname]').fill(machine);
       await page.locator('[name=notes]').fill(notes);
       await button('Guardar').click();
       await page.evaluate((value) => { document.documentElement.style.fontSize = value; }, scale);
@@ -49,11 +64,15 @@ for (const [width, height, scale, notes] of [
         const settings = await page.getByRole('link', { name: 'Ajustes', exact: true }).boundingBox();
         assert.ok(title.y < 40 && settings.y < title.y + title.height, 'Rutina and Ajustes share the top header');
       }
-      await button('Registrar series de Polea alta').click();
+      await button(`Registrar series de ${machine}`).click();
       const weight = page.locator('#set-weight-0');
       await weight.waitFor();
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await pageFits(), true);
+      assert.equal(await page.getByRole('dialog').getByRole('timer').count(), 0);
+      for (const control of [button('Sin peso'), button('Usar 10 reps'), button('Aumentar peso de la serie 1')]) {
+        assert.ok((await control.boundingBox()).height >= 48);
+      }
       if (compareSketch) {
         await weight.fill('80');
         const reps = page.locator('#set-reps-0');
@@ -73,20 +92,30 @@ for (const [width, height, scale, notes] of [
           const input = rect(selector);
           return [input.top, input.bottom];
         });
-        return { top: Math.max(0, body.top), bottom: Math.min(innerHeight, body.bottom), inputs };
+        const heights = Object.fromEntries(['.machine', '.series-legend', '.series-heading', '.sheet-header', '.sheet-footer']
+          .map((selector) => [selector, rect(selector).height]));
+        return {
+          top: Math.max(0, body.top), bottom: Math.min(innerHeight, body.bottom),
+          inputs, heights, firstHeading: rect('.series-heading').bottom
+        };
       });
       await weight.fill('125,125');
       const { available, required } = await inputWidths(weight);
-      const visible = opening.inputs.every(([top, bottom]) => top >= opening.top && bottom <= opening.bottom);
+      const visible = height === 568 && scale === '200%'
+        ? opening.firstHeading <= opening.bottom && opening.inputs[0][1] <= opening.bottom
+        : opening.inputs.every(([top, bottom]) => top >= opening.top && bottom <= opening.bottom);
       assert.ok(visible && available >= required, `opening: ${JSON.stringify(opening)}; weight: ${required}px in ${available}px`);
       if (notes !== 'Asiento 4') {
-        await page.getByText('Notas de la máquina', { exact: true }).click();
+        const notesControl = page.locator('summary[aria-label="Notas de la máquina"]');
+        assert.equal(await page.getByText(notes, { exact: true }).isVisible(), false);
+        assert.equal(await notesControl.locator('xpath=ancestor::section[contains(@class, "machine")]').count(), 1);
+        await notesControl.focus();
+        await page.keyboard.press('Enter');
         assert.equal(await page.getByText(notes, { exact: true }).isVisible(), true);
       } else {
         assert.equal(await page.getByText(notes, { exact: true }).isVisible(), true);
       }
       if (compareSketch) {
-        await page.getByLabel('Opciones de la serie 1', { exact: true }).click();
         await button('Descartar borrador').click();
         await button('Conservar borrador').click();
         const copy = button('Copiar a todas las series los valores de la serie 1');
@@ -116,6 +145,210 @@ for (const [width, height, scale, notes] of [
 }
 
 for (const [name, verify, wakeSupported] of [
+  ['weight never supplies reps, and save explains and focuses only the invalid field', async (page, button) => {
+    await openExample(page, button);
+    const copy = button('Copiar a todas las series los valores de la serie 1');
+    const weight = field(page, 'weight', 1);
+    const reps = page.getByRole('textbox', { name: 'Reps de la serie 1', exact: true });
+    const save = button('Guardar y completar');
+    assert.equal(await copy.isDisabled(), true);
+    await weight.fill('40');
+    assert.equal(await field(page, 'reps', 1).inputValue(), '');
+    assert.equal(await copy.isDisabled(), true);
+    await save.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await focused(reps), true);
+    assert.notEqual(await weight.getAttribute('aria-invalid'), 'true');
+    assert.equal(await reps.getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.locator(`#${await reps.getAttribute('aria-describedby')}`).textContent(), 'Introduce un número entero de reps mayor que 0.');
+    await button('Usar 10 reps').click();
+    assert.equal(await reps.inputValue(), '10');
+    assert.equal(await copy.isEnabled(), true);
+    await weight.fill('0,0001');
+    await save.click();
+    assert.equal(await focused(weight), true);
+    assert.equal(await weight.getAttribute('aria-invalid'), 'true');
+    assert.notEqual(await reps.getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.locator(`#${await weight.getAttribute('aria-describedby')}`).textContent(), 'Introduce un peso de 0 o más, con hasta 3 decimales.');
+    await button('Sin peso').click();
+    assert.deepEqual([await weight.inputValue(), await reps.inputValue()], ['0', '10']);
+    await series(page, 2).click();
+    await button('Sin peso').click();
+    assert.deepEqual([await field(page, 'weight', 2).inputValue(), await field(page, 'reps', 2).inputValue()], ['0', '']);
+    await button('Aumentar peso de la serie 2').click();
+    assert.equal(await field(page, 'reps', 2).inputValue(), '');
+    assert.equal(await button('Revisar sesión de Remo T').count(), 0);
+  }],
+  ['partial and discard confirmations focus their warnings and return to the opener', async (page, button) => {
+    await openExample(page, button);
+    const save = button('Guardar y completar');
+    await field(page, 'weight', 1).fill('40');
+    await field(page, 'reps', 1).fill('8');
+    await save.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await focused(page.getByText('Se guardarán solo las series completas.')), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await focused(save), true);
+    assert.equal(await button('Revisar sesión de Remo T').count(), 0);
+
+    const discard = button('Descartar borrador');
+    await series(page, 1).click();
+    assert.equal(await discard.count(), 1);
+    assert.equal(await discard.locator('xpath=ancestor::footer').count(), 1);
+    await discard.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await focused(page.getByText('Se perderán los cambios del borrador, no las series ya guardadas.')), true);
+    await button('Conservar borrador').click();
+    assert.equal(await focused(discard), true);
+    await series(page, 1).click();
+    assert.deepEqual([await field(page, 'weight', 1).inputValue(), await field(page, 'reps', 1).inputValue()], ['40', '8']);
+    await discard.click();
+    await button('Confirmar descarte').click();
+    await button('Registrar series de Remo T').click();
+    assert.deepEqual([await field(page, 'weight', 1).inputValue(), await field(page, 'reps', 1).inputValue()], ['', '']);
+    await field(page, 'weight', 1).fill('40');
+    await field(page, 'reps', 1).fill('8');
+    await save.click();
+    await button('Completar con 1 de 3 series').click();
+    await button('Revisar sesión de Remo T').getByText('Registrado: 40 kg × 8', { exact: true }).waitFor();
+  }],
+  ['copy protects 40 × 8 and partial drafts; replace and remove undo persist without reverting later edits', async (page, button) => {
+    await openExample(page, button);
+    const saved = page.getByText('Borrador guardado', { exact: true });
+    const undo = button('Deshacer');
+    const options = (number) => page.getByLabel(`Opciones de la serie ${number}`, { exact: true });
+    const copy = button('Copiar a todas las series los valores de la serie 1');
+    const replace = button('Reemplazar 2 series');
+    const summary = (number) => series(page, number).getAttribute('aria-label');
+    async function observePersisted(verify) {
+      const observer = await page.context().newPage();
+      try {
+        const action = (name) => observer.getByRole('button', { name, exact: true });
+        await observer.goto(url);
+        await action('Martes').click();
+        await action('Registrar series de Remo T').click();
+        await verify(observer);
+      } finally {
+        await observer.close();
+      }
+    }
+    assert.equal(await saved.count(), 0);
+    await field(page, 'weight', 1).fill('25');
+    await field(page, 'reps', 1).fill('10');
+    await series(page, 2).click();
+    await field(page, 'weight', 2).fill('40');
+    await field(page, 'reps', 2).fill('8');
+    await button('Añadir serie').click();
+    await field(page, 'weight', 4).fill('35');
+    await field(page, 'reps', 4).fill('');
+    await series(page, 1).click();
+    await copy.click();
+    assert.match(await summary(2), /40 kg × 8/);
+    assert.match(await summary(3), /25 kg × 10/);
+    assert.match(await summary(4), /Incompleta/);
+    assert.equal(await copy.isDisabled(), true);
+    await saved.waitFor();
+    await button('Cerrar').click();
+    await button('Registrar series de Remo T').click();
+    assert.match(await summary(2), /40 kg × 8/);
+    assert.match(await summary(3), /25 kg × 10/);
+    assert.match(await summary(4), /Incompleta/);
+    assert.equal(await saved.count(), 0);
+
+    await options(1).click();
+    await replace.click();
+    assert.equal(await focused(page.getByText('Se reemplazarán los valores de 2 series.')), true);
+    await button('Seguir editando').click();
+    assert.equal(await focused(replace), true);
+    assert.match(await summary(2), /40 kg × 8/);
+    assert.match(await summary(4), /Incompleta/);
+    await page.clock.install();
+    await page.clock.fastForward(500);
+    assert.equal(await saved.count(), 0, 'cancel and no-op copy never autosave');
+    assert.equal(await undo.count(), 0);
+    await replace.click();
+    await button('Confirmar reemplazo').click();
+    assert.match(await summary(2), /25 kg × 10/);
+    assert.match(await summary(4), /25 kg × 10/);
+    await saved.waitFor();
+    await observePersisted(async (observer) => {
+      for (const number of [1, 2, 3, 4]) assert.match(await series(observer, number).getAttribute('aria-label'), /25 kg × 10/);
+    });
+    await undo.click();
+    await saved.waitFor();
+    assert.match(await summary(2), /40 kg × 8/);
+    assert.match(await summary(4), /Incompleta/);
+    await button('Cerrar').click();
+    await button('Registrar series de Remo T').click();
+    assert.match(await summary(2), /40 kg × 8/);
+    await series(page, 4).click();
+    assert.deepEqual([await field(page, 'weight', 4).inputValue(), await field(page, 'reps', 4).inputValue()], ['35', '']);
+
+    await options(4).click();
+    await button('Quitar la serie 4').click();
+    assert.equal(await series(page, 4).count(), 0);
+    await saved.waitFor();
+    await observePersisted(async (observer) => {
+      assert.equal(await series(observer, 4).count(), 0);
+      assert.match(await series(observer, 2).getAttribute('aria-label'), /40 kg × 8/);
+    });
+    await undo.click();
+    await saved.waitFor();
+    await button('Cerrar').click();
+    await button('Registrar series de Remo T').click();
+    assert.match(await summary(4), /Incompleta/);
+    assert.match(await summary(2), /40 kg × 8/);
+    await series(page, 2).click();
+    await options(2).click();
+    await button('Quitar la serie 2').click();
+    await undo.waitFor();
+    await field(page, 'reps', 2).fill('12');
+    assert.equal(await undo.count(), 0);
+    await button('Cerrar').click();
+    await button('Registrar series de Remo T').click();
+    assert.match(await summary(2), /25 kg × 12/);
+    assert.match(await summary(3), /Incompleta/);
+
+    await options(1).click();
+    await replace.click();
+    await button('Confirmar reemplazo').click();
+    await saved.waitFor();
+    await observePersisted(async (observer) => {
+      await series(observer, 2).click();
+      await field(observer, 'reps', 2).fill('14');
+      await observer.getByText('Borrador guardado', { exact: true }).waitFor();
+    });
+    await undo.click();
+    await page.getByRole('alert').getByText(/^Esta sesión cambió en otra pestaña/).waitFor();
+    assert.equal(await saved.count(), 0);
+    await observePersisted(async (observer) => {
+      assert.match(await series(observer, 2).getAttribute('aria-label'), /25 kg × 14/);
+      assert.match(await series(observer, 3).getAttribute('aria-label'), /25 kg × 10/);
+    });
+  }],
+  ['draft autosave is announced after success, never after an offline write failure', async (page, button) => {
+    await openExample(page, button);
+    const saved = page.getByText('Borrador guardado', { exact: true });
+    await page.clock.install();
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        IDBObjectStore.prototype.put = put;
+        throw new Error('Test write failure');
+      };
+    });
+    await page.context().setOffline(true);
+    await field(page, 'weight', 1).fill('40');
+    assert.equal(await saved.count(), 0);
+    await page.getByRole('alert').getByText('No se pudo guardar el borrador en el dispositivo. Tus cambios siguen en pantalla.').waitFor();
+    assert.equal(await saved.count(), 0);
+    await field(page, 'reps', 1).fill('8');
+    await saved.waitFor();
+    await page.context().setOffline(false);
+    await button('Cerrar').click();
+    await button('Registrar series de Remo T').click();
+    assert.deepEqual([await field(page, 'weight', 1).inputValue(), await field(page, 'reps', 1).inputValue()], ['40', '8']);
+  }],
   ['the exercise editor offers photo removal only after selection and confirms saving briefly', async (page, button) => {
     await button('Añadir ejercicio').click();
     const remove = button('Quitar foto');
@@ -168,6 +401,7 @@ for (const [name, verify, wakeSupported] of [
     await button('Guardar').click();
     await button('Registrar series de Remo T').click();
     await page.locator('#set-weight-0').fill('20');
+    await page.locator('#set-reps-0').fill('10');
     await button('Guardar y completar').click();
     await button('Revisar sesión de Remo T').waitFor();
 
@@ -189,9 +423,16 @@ for (const [name, verify, wakeSupported] of [
     await button('Añadir ejercicio').click();
     await page.locator('[name=nickname]').fill('Remo T');
     await button('Guardar').click();
-    const fill = async (weightText) => {
+    const fill = async (weightText, replace = false) => {
       await page.locator('#set-weight-0').fill(weightText);
-      await button('Copiar a todas las series los valores de la serie 1').click();
+      await page.locator('#set-reps-0').fill('10');
+      if (replace) {
+        await page.getByLabel('Opciones de la serie 1', { exact: true }).click();
+        await button('Reemplazar 2 series').click();
+        await button('Confirmar reemplazo').click();
+      } else {
+        await button('Copiar a todas las series los valores de la serie 1').click();
+      }
     };
     await button('Registrar series de Remo T').click();
     assert.equal(await page.getByText(/^Mejor anterior:/).count(), 0);
@@ -231,14 +472,14 @@ for (const [name, verify, wakeSupported] of [
     assert.equal(await historyList.locator('details').count(), 0);
     assert.deepEqual(await historyList.getByRole('listitem').allTextContents(), ['20 kg × 10', '20 kg × 10', '20 kg × 10']);
     await history.click();
-    await fill('25');
+    await fill('25', true);
     assert.match(await summary.innerText(), /Sube/);
     await button('Guardar y completar').click();
     await button('Revisar sesión de Remo T').getByText('Registrado: 25 kg × 10', { exact: true }).waitFor();
     await button('Revisar sesión de Remo T').click();
     await page.getByRole('dialog', { name: 'Corregir sesión' }).waitFor();
     assert.equal(await prefill.count(), 0);
-    await fill('30');
+    await fill('30', true);
     await button('Guardar corrección').click();
     await button('Revisar sesión de Remo T').getByText('Registrado: 30 kg × 10', { exact: true }).waitFor();
 

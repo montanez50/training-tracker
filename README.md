@@ -24,8 +24,8 @@ Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop t
 
 ## Verify set logging
 
-1. Add an exercise with or without a photo, tap its row, and enter a weight (including `0` for an unloaded set). A completed row shows its own last recorded set. An unfinished row can show a dated reference from another session. Long setup notes are available under **Notas de la máquina**.
-2. Use **Copiar a todas** in the expanded set to copy its weight and reps to the other sets, **+ Serie** to add a set, or the expanded set's options to remove it. Confirm explicitly before completing a short session.
+1. Tap an exercise to enter the weight and actual reps for each set. **Sin peso** enters `0`, and **Usar … reps** fills the suggested target only when tapped. A completed row shows its own last recorded set. An unfinished row can show a dated reference from another session. Long setup notes are available under **Notas de la máquina** next to the machine name.
+2. **Copiar a todas** fills only completely blank sets. To overwrite filled values, open the expanded set's options and confirm **Reemplazar N series**. You can undo a replacement or removal until your next edit. **+ Serie** adds a set, and **Borrador guardado** appears only after the draft saves on the device. Draft discard is in the session footer; saving a partial session requires confirmation.
 3. Choose **Revisar** after completion to correct the same session. **Historial** shows the previous sets grouped by date. The separate **Mejor anterior** comparison uses the heaviest set first, then reps; it is not a total-volume score.
 
 Use **Elegir existente** beside **+ Añadir** to reuse an exercise from another day. To edit this routine, select **Editar rutina**, tap a card, then select **Listo** to return to logging. The editor uses the same title, scrolling body and anchored save action as the set logger.

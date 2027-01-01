@@ -2,6 +2,7 @@ import type { Draft, ExerciseLog, RecordedSet, WeightUnit } from './types.ts';
 
 type Row = Draft['rows'][number];
 export const emptySetRow = (): Row => ({ weightText: '', repsText: '' });
+export const isBlankSetRow = (row: Row) => !row.weightText.trim() && !row.repsText.trim();
 
 export function matchesSavedSettings(draft: Draft, log: ExerciseLog) {
   return draft.plannedSets === log.plannedSets && draft.unit === log.sets[0]?.unit;
@@ -36,7 +37,7 @@ export function collectSets(rows: Row[], unit: WeightUnit) {
   const sets: RecordedSet[] = [];
   const invalidRows: number[] = [];
   rows.forEach((row, index) => {
-    if (!row.weightText.trim() && !row.repsText.trim()) return;
+    if (isBlankSetRow(row)) return;
     const weightMilli = parseWeight(row.weightText);
     const reps = parseReps(row.repsText);
     if (weightMilli === null || reps === null) invalidRows.push(index);
@@ -45,8 +46,12 @@ export function collectSets(rows: Row[], unit: WeightUnit) {
   return { sets, invalidRows };
 }
 
-export function applyToAll(rows: Row[], source: number) {
+export function applyToAll(rows: Row[], source: number, mode: 'copy' | 'replace' = 'copy') {
   const row = rows[source];
   if (!row || parseWeight(row.weightText) === null || parseReps(row.repsText) === null) return null;
-  return rows.map(() => ({ ...row }));
+  return rows.map((target) => {
+    const changes = mode === 'copy' ? isBlankSetRow(target)
+      : target.weightText !== row.weightText || target.repsText !== row.repsText;
+    return changes ? { ...row } : target;
+  });
 }
