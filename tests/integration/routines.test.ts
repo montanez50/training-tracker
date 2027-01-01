@@ -63,7 +63,7 @@ test('editing or removing a routine entry preserves the exercise and its history
   const [row] = await routines.readDay(2, '2027-01-05');
   assert.equal(row.exercise.nickname, 'Prensa inclinada');
   assert.equal(row.entry.targetSets, 3);
-  assert.deepEqual(row.previousSet, log.sets[0]);
+  assert.deepEqual(row.reference, { localDate: workout.localDate, set: log.sets[0] });
   assert.deepEqual(await db.exerciseLogs.get([workout.id, id]), log);
 });
 

@@ -91,9 +91,11 @@
   <div class="flex flex-wrap gap-2">
     <button type="button" class="control secondary text-supporting" disabled={busy} onclick={() => camera.click()}>Tomar foto</button>
     <button type="button" class="control secondary text-supporting" disabled={busy} onclick={() => picker.click()}>Elegir foto</button>
-    <button type="button" class="control quiet text-supporting" disabled={busy} onclick={reset}>
-      {existing?.photoId ? 'Conservar foto actual' : 'Omitir por ahora'}
-    </button>
+    {#if selected}
+      <button type="button" class="control quiet text-supporting" disabled={busy} onclick={reset}>
+        {existing?.photoId ? 'Conservar foto actual' : 'Quitar foto'}
+      </button>
+    {/if}
   </div>
   <input bind:this={camera} type="file" accept="image/*" capture="environment" hidden onchange={choose} />
   <input bind:this={picker} type="file" accept="image/*,.heic,.heif" hidden onchange={choose} />

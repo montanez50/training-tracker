@@ -1,5 +1,5 @@
 import { Dexie } from 'dexie';
-import type { Exercise, ExerciseDetails, RecordedSet, RoutineEntry, Targets, Weekday } from '../domain/types.ts';
+import type { DatedSet, Exercise, ExerciseDetails, RecordedSet, RoutineEntry, Targets, Weekday } from '../domain/types.ts';
 import { isWeekday, isWorkoutDate } from '../domain/workout-date.ts';
 import type { PhotoChange, PreparedPhoto } from '../domain/photos.ts';
 import type { TrackerDatabase } from './schema.ts';
@@ -8,7 +8,8 @@ import { requireGeneration } from './generation.ts';
 import { findWorkout } from './workouts.ts';
 
 export type RoutineRow = {
-  entry: RoutineEntry; exercise: Exercise; completed: boolean; previousSet: RecordedSet | null;
+  entry: RoutineEntry; exercise: Exercise; completed: boolean;
+  recordedSet: RecordedSet | null; reference: DatedSet | null;
 };
 
 export class RoutineAssignmentConflict extends Error {
@@ -133,13 +134,17 @@ export function createRoutineRepository(db: TrackerDatabase, generation?: string
         return Promise.all(entries.map(async (entry, index) => {
           const exercise = exercises[index];
           if (!exercise) throw new Error('Routine references a missing exercise');
-          const previous = db.exerciseLogs.where('[exerciseId+completedAt]').between(
+          const currentLog = workout ? await db.exerciseLogs.get([workout.id, exercise.id]) : undefined;
+          if (currentLog) {
+            return { entry, exercise, completed: true, recordedSet: currentLog.sets.at(-1) ?? null, reference: null };
+          }
+          const previousLog = await db.exerciseLogs.where('[exerciseId+completedAt]').between(
             [exercise.id, Dexie.minKey], [exercise.id, Dexie.maxKey], true, true
-          ).reverse().filter((log) => log.workoutId !== workout?.id).first();
-          const [currentLog, previousLog] = await Promise.all([
-            workout ? db.exerciseLogs.get([workout.id, exercise.id]) : undefined, previous
-          ]);
-          return { entry, exercise, completed: Boolean(currentLog), previousSet: previousLog?.sets.at(-1) ?? null };
+          ).reverse().first();
+          const previousWorkout = previousLog ? await db.workouts.get(previousLog.workoutId) : undefined;
+          const set = previousLog?.sets.at(-1);
+          const reference = set && previousWorkout ? { localDate: previousWorkout.localDate, set } : null;
+          return { entry, exercise, completed: false, recordedSet: null, reference };
         }));
       });
     }

@@ -63,7 +63,7 @@
   .stepper .control { min-inline-size: 0; min-height: 48px; padding-inline: 0; background: transparent; border: 0; }
   .stepper .control:active:not(:disabled) { background: var(--color-raised); }
   input {
-    min-width: 0; min-height: 52px; text-align: center; padding-inline: 1px;
+    min-width: 0; min-height: 52px; line-height: 1.1; text-align: center; padding-inline: 1px;
     font-family: var(--font-display); font-size: 1.75rem; font-weight: 900; background: transparent;
     border-inline: 1px solid var(--color-outline-raised);
   }

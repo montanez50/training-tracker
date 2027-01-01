@@ -24,11 +24,13 @@ Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop t
 
 ## Verify set logging
 
-1. Add an exercise, tap its row, and enter a weight (including `0` for an unloaded set). Close the sheet and reopen it to check the draft. Long setup notes are available under **Notas de la máquina**.
-2. Use **+ Serie** to add a set directly. Open **Más** to copy the expanded series with **Aplicar a todas** or remove an unrecorded row. Confirm explicitly before completing a short session.
-3. Choose **Revisar** after completion to correct the same session. **Sesiones recientes** contains prior sets and the comparison, which uses the heaviest set first, then reps; it is not a total-volume score.
+1. Add an exercise with or without a photo, tap its row, and enter a weight (including `0` for an unloaded set). A completed row shows its own last recorded set. An unfinished row can show a dated reference from another session. Long setup notes are available under **Notas de la máquina**.
+2. Use **Copiar a todas** in the expanded set to copy its weight and reps to the other sets, **+ Serie** to add a set, or the expanded set's options to remove it. Confirm explicitly before completing a short session.
+3. Choose **Revisar** after completion to correct the same session. **Historial** shows the previous sets grouped by date. The separate **Mejor anterior** comparison uses the heaviest set first, then reps; it is not a total-volume score.
 
-Open **Editar rutina** to edit an existing exercise or reuse one from another day. The editor uses the same title, scrolling body and anchored save action as the set logger.
+Use **Elegir existente** beside **+ Añadir** to reuse an exercise from another day. To edit this routine, select **Editar rutina**, tap a card, then select **Listo** to return to logging. The editor uses the same title, scrolling body and anchored save action as the set logger.
+
+The routine selector shows Monday through Friday. To make up a workout on Saturday, select the missed routine; the session is still recorded on Saturday. Hiding the weekend from the selector does not remove previous workouts.
 
 With a running production preview and a local Playwright driver and Chromium installation, the responsive logger checks can be run separately:
 

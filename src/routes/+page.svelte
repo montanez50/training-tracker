@@ -21,16 +21,21 @@
     { value: 5, short: 'Vie', name: 'Viernes' }, { value: 6, short: 'Sáb', name: 'Sábado' },
     { value: 7, short: 'Dom', name: 'Domingo' }
   ] as const;
+  const routineDays = weekdays.slice(0, 5);
+  const defaultRoutineDay = (day: Weekday): Weekday => routineDays.find((option) => option.value === day)?.value ?? 1;
   const dateFormat = new Intl.DateTimeFormat('es', { weekday: 'long', day: 'numeric', month: 'long' });
   const initialDay = localDay(new Date());
   let today = $state(initialDay);
-  let selected = $state<Weekday>(initialDay.weekday);
+  let selected = $state<Weekday>(defaultRoutineDay(initialDay.weekday));
   let rows = $state<RoutineRow[]>([]);
   let library = $state<Exercise[]>([]);
   let loaded = $state(false);
   let failed = $state(false);
   let retry = $state(0);
   let feedback = $state('');
+  let editingRoutine = $state(false);
+  let savedNotice = $state('');
+  let noticeTimer: ReturnType<typeof setTimeout>;
   let editor = $state<{ mode: 'create' | 'assign' | 'edit'; existing: RoutineRow | null } | null>(null);
   let loggerSession = $state<LoggerSession | null>(null);
   let loggerOpening = $state(false);
@@ -61,6 +66,7 @@
       next: ({ entries, exercises }) => {
         rows = entries;
         library = exercises;
+        if (!entries.length) editingRoutine = false;
         loaded = true;
       },
       error: () => { failed = true; }
@@ -85,7 +91,11 @@
       const now = new Date();
       const next = localDay(now);
       if (next.date !== today.date) {
-        if (!editor && selected === today.weekday) selected = next.weekday;
+        if (!editor && selected === defaultRoutineDay(today.weekday)) {
+          const nextSelected = defaultRoutineDay(next.weekday);
+          if (nextSelected !== selected) editingRoutine = false;
+          selected = nextSelected;
+        }
         today = next;
       }
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
@@ -97,6 +107,7 @@
     document.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     return () => {
       clearTimeout(timeout);
+      clearTimeout(noticeTimer);
       document.removeEventListener('visibilitychange', refreshDate);
       window.removeEventListener('pageshow', refreshDate);
       db?.close();
@@ -145,6 +156,7 @@
 
   async function save(input: { exerciseId: string; details: ExerciseDetails; targets: Targets; photo?: PreparedPhoto }) {
     if (!routines || !editor) throw new Error('Routine editor unavailable');
+    const message = editor.mode === 'edit' ? 'Ejercicio actualizado' : 'Ejercicio añadido';
     if (editor.mode === 'create') await routines.create(selected, input.details, input.targets, input.photo);
     else if (editor.mode === 'assign') {
       const created = await routines.assign(selected, input.exerciseId, input.targets);
@@ -158,7 +170,10 @@
       await routines.update(selected, id, input.details, input.targets, input.photo
         ? { image: input.photo, expected: { photoId, crop } } : undefined);
     }
-    await close('Rutina guardada.');
+    await close();
+    clearTimeout(noticeTimer);
+    savedNotice = message;
+    noticeTimer = setTimeout(() => { savedNotice = ''; }, 2600);
   }
 
   async function remove() {
@@ -173,7 +188,15 @@
 
 <header class="screen-heading routine-header">
   <h1 class="condensed-title">Rutina</h1>
-  <nav aria-label="Navegación principal"><a class="control quiet" href="/settings">Ajustes</a></nav>
+  <nav aria-label="Navegación principal">
+    <a class="control quiet settings-link" href="/settings" aria-label="Ajustes" title="Ajustes">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
+        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 2h4l.5 2.7 1.6.7 2.3-1.5 2.7 2.7-1.5 2.3.7 1.6 2.7.5v2l-2.7.5-.7 1.6 1.5 2.3-2.7 2.7-2.3-1.5-1.6.7L14 22h-4l-.5-2.7-1.6-.7-2.3 1.5-2.7-2.7 1.5-2.3-.7-1.6L1 13v-2l2.7-.5.7-1.6-1.5-2.3 2.7-2.7 2.3 1.5 1.6-.7z"/>
+        <circle cx="12" cy="12" r="3"/>
+      </svg>
+    </a>
+  </nav>
   <p class="text-supporting font-semibold text-muted-ink">
     <span class="sr-only">Fecha de entrenamiento: </span>
     <time datetime={today.date}>{dateFormat.format(new Date(`${today.date}T12:00:00`))}</time>
@@ -182,10 +205,10 @@
 
 <section aria-labelledby="routine-heading">
   <div class="day-switcher" role="group" aria-label="Día de la rutina">
-    {#each weekdays as day (day.value)}
+    {#each routineDays as day (day.value)}
       <button class="control quiet day" type="button" aria-label={day.name}
         aria-pressed={selected === day.value} disabled={Boolean(editor) || loggerOpening}
-        onclick={() => { selected = day.value; feedback = ''; }}>
+        onclick={() => { if (selected !== day.value) editingRoutine = false; selected = day.value; feedback = ''; }}>
         {day.short}
       </button>
     {/each}
@@ -197,8 +220,14 @@
       {#if selected !== today.weekday}<p class="text-supporting text-muted-ink">Rutina del {dayName.toLowerCase()}</p>{/if}
     </div>
     {#if loaded && !failed}
-      <button id="add-exercise" class="control quiet add-exercise" type="button" aria-label="Añadir ejercicio"
-        disabled={Boolean(editor) || loggerOpening} onclick={() => open('create')}>+ Añadir</button>
+      <div class="exercise-actions">
+        {#if choices.length}
+          <button class="control quiet reuse-exercise" type="button" disabled={Boolean(editor) || loggerOpening}
+            onclick={() => open('assign')}>Elegir existente</button>
+        {/if}
+        <button id="add-exercise" class="control quiet add-exercise" type="button" aria-label="Añadir ejercicio"
+          disabled={Boolean(editor) || loggerOpening} onclick={() => open('create')}>+ Añadir</button>
+      </div>
     {/if}
   </div>
 
@@ -224,31 +253,24 @@
   {#if loaded && !failed && rows.length}
     <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="grid gap-2">
       {#each rows as row (row.exercise.id)}
-        <ExerciseRow {row} next={row.exercise.id === nextExerciseId} disabled={Boolean(editor) || loggerOpening}
-          log={(origin) => void openLogger({ localDate: today.date, routineWeekday: selected, exerciseId: row.exercise.id }, origin)} />
+        <ExerciseRow {row} editing={editingRoutine} next={!editingRoutine && row.exercise.id === nextExerciseId}
+          disabled={Boolean(editor) || loggerOpening}
+          activate={(origin) => {
+            if (editingRoutine) open('edit', row);
+            else void openLogger({ localDate: today.date, routineWeekday: selected, exerciseId: row.exercise.id }, origin);
+          }} />
       {/each}
     </ul>
-  {/if}
-  {#if loaded && !failed && (rows.length || choices.length)}
-    <details class="routine-options compact-disclosure text-supporting text-muted-ink">
-      <summary>
-        <span><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-          <circle cx="3" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="13" cy="8" r="1.25"/>
-        </svg>Editar rutina</span>
-      </summary>
-      <ul>
-        {#if choices.length}
-          <li><button class="control quiet" type="button" disabled={Boolean(editor) || loggerOpening}
-            onclick={() => open('assign')}>Elegir existente</button></li>
-        {/if}
-        {#each rows as row (row.exercise.id)}
-          <li><button class="control quiet" type="button" disabled={Boolean(editor) || loggerOpening}
-            onclick={() => open('edit', row)}>Editar {exerciseLabel(row.exercise)}</button></li>
-        {/each}
-      </ul>
-    </details>
+    <button class="control quiet routine-edit text-supporting" type="button" aria-pressed={editingRoutine}
+      disabled={Boolean(editor) || loggerOpening} onclick={() => { editingRoutine = !editingRoutine; }}>
+      <span>{editingRoutine ? 'Listo' : 'Editar rutina'}</span>
+    </button>
   {/if}
 </section>
+
+<div class="save-notice" role="status">
+  {#if savedNotice}<span>{savedNotice}</span>{/if}
+</div>
 
 {#if pastDrafts.length}
   <details class="mt-4 rounded-sheet border border-outline bg-slate-sheet px-3">
@@ -275,10 +297,23 @@
   .routine-header { padding-block: 8px 12px; }
   .routine-header time { display: inline-block; }
   .routine-header time::first-letter { text-transform: uppercase; }
-  .routine-options ul { padding: 0 6px; }
-  .routine-options li { overflow-wrap: anywhere; }
+  .settings-link { min-width: 48px; min-height: 48px; }
   .exercise-heading { margin-block: 12px 4px; }
+  .exercise-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
   .add-exercise { color: var(--color-ice); padding-inline: 6px; }
+  .reuse-exercise { padding-inline: 8px; }
+  .routine-edit { padding-inline: 0; }
+  .routine-edit span { padding: 4px 10px; border-radius: 999px; background: var(--color-slate-sheet); }
+  .routine-edit[aria-pressed='true'] span { color: var(--color-ice); }
+  .save-notice {
+    position: fixed; inset-inline: 16px; bottom: max(88px, calc(env(safe-area-inset-bottom) + 64px));
+    z-index: 3; display: flex; justify-content: center; pointer-events: none;
+  }
+  .save-notice span {
+    max-width: 100%; padding: 8px 14px; border-radius: var(--radius-sheet); overflow-wrap: anywhere;
+    background: var(--color-raised); color: var(--color-paper); border: 1px solid var(--color-outline);
+    box-shadow: var(--shadow-panel); font-size: var(--text-supporting); font-weight: 650;
+  }
   .day-switcher {
     display: flex; gap: 2px; overflow-x: auto; margin: 0 -0.25rem;
     padding: 6px 4px 10px; scrollbar-width: thin;

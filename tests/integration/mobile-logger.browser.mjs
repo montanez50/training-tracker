@@ -86,19 +86,24 @@ for (const [width, height, scale, notes] of [
         assert.equal(await page.getByText(notes, { exact: true }).isVisible(), true);
       }
       if (compareSketch) {
-        await page.getByLabel('Más opciones de series', { exact: true }).click();
+        await page.getByLabel('Opciones de la serie 1', { exact: true }).click();
         await button('Descartar borrador').click();
         await button('Conservar borrador').click();
-        await button('Aplicar a todas las series los valores de la serie 1').click();
+        const copy = button('Copiar a todas las series los valores de la serie 1');
+        assert.ok((await copy.boundingBox()).y < (await weight.boundingBox()).y);
+        await copy.click();
         const last = page.getByRole('button', { name: /^Serie 3,/ });
         assert.match(await last.getAttribute('aria-label'), /125,125 kg × 10/);
         await button('Añadir serie').click();
         await page.locator('#set-weight-3').waitFor();
-        await button('Quitar serie 4').click();
+        const remove = button('Quitar la serie 4');
+        assert.equal(await remove.isVisible(), false);
+        await page.getByLabel('Opciones de la serie 4', { exact: true }).click();
+        await remove.click();
         assert.equal(await page.locator('#set-weight-3').count(), 0);
         await button('Guardar y completar').click();
         await button('Revisar sesión de Polea alta').waitFor();
-        await page.getByText('Editar rutina', { exact: true }).click();
+        await button('Editar rutina').click();
         await button('Editar Polea alta').click();
         await page.getByRole('heading', { name: 'Editar ejercicio' }).waitFor();
         await button('Cancelar').click();
@@ -111,14 +116,163 @@ for (const [width, height, scale, notes] of [
 }
 
 for (const [name, verify, wakeSupported] of [
-  ['routine edit options remain a compact disclosure', async (page, button) => {
+  ['the exercise editor offers photo removal only after selection and confirms saving briefly', async (page, button) => {
+    await button('Añadir ejercicio').click();
+    const remove = button('Quitar foto');
+    assert.equal(await button('Omitir por ahora').count(), 0);
+    assert.equal(await remove.count(), 0);
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 120;
+      canvas.height = 100;
+      const drawing = canvas.getContext('2d');
+      drawing.fillRect(0, 0, 120, 100);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+    await page.locator('input[type=file]:not([capture])').setInputFiles({
+      name: 'demo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64')
+    });
+    await remove.click();
+    assert.equal(await remove.count(), 0);
+    await page.locator('[name=nickname]').fill('Remo T');
+    await button('Guardar').click();
+    const saved = page.getByText('Ejercicio añadido', { exact: true });
+    await saved.waitFor();
+    assert.equal(await page.getByText('Rutina guardada.', { exact: true }).count(), 0);
+    await button('Registrar series de Remo T').getByText('Sin foto', { exact: true }).waitFor();
+    await saved.waitFor({ state: 'hidden' });
+  }],
+  ['weekend catch-up uses a weekday routine without changing the workout date', async (page, button) => {
+    const days = page.getByRole('group', { name: 'Día de la rutina' });
+    const visibleDays = async () => {
+      await days.getByRole('button', { name: 'Lunes', exact: true }).waitFor();
+      return (await days.getByRole('button').allTextContents()).map(text => text.trim());
+    };
+    const date = page.locator('.routine-header time');
+    await page.clock.setFixedTime(new Date('2027-01-01T12:00:00'));
+    await page.goto(url);
+    assert.deepEqual(await visibleDays(), ['Lun', 'Mar', 'Mié', 'Jue', 'Vie']);
+    assert.equal(await button('Viernes').getAttribute('aria-pressed'), 'true');
+
+    await page.clock.setFixedTime(new Date('2027-01-02T12:00:00'));
+    await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
+    await page.locator('.routine-header time[datetime="2027-01-02"]').waitFor();
+    assert.equal(await date.getAttribute('datetime'), '2027-01-02');
+    assert.equal(await days.locator('[aria-pressed=true]').count(), 1);
+
+    await button('Martes').click();
+    await page.getByText('Rutina del martes', { exact: true }).waitFor();
+    await button('Añadir ejercicio').click();
+    await page.locator('[name=nickname]').fill('Remo T');
+    await page.locator('[name=sets]').fill('1');
+    await button('Guardar').click();
+    await button('Registrar series de Remo T').click();
+    await page.locator('#set-weight-0').fill('20');
+    await button('Guardar y completar').click();
+    await button('Revisar sesión de Remo T').waitFor();
+
+    await page.clock.setFixedTime(new Date('2027-01-03T12:00:00'));
+    await page.goto(url);
+    assert.deepEqual(await visibleDays(), ['Lun', 'Mar', 'Mié', 'Jue', 'Vie']);
+    assert.equal(await date.getAttribute('datetime'), '2027-01-03');
+    assert.equal(await days.locator('[aria-pressed=true]').count(), 1);
+    await button('Martes').click();
+    const upcoming = button('Registrar series de Remo T');
+    const reference = upcoming.getByText(/^Referencia del/);
+    await reference.waitFor();
+    assert.equal(await reference.locator('time').getAttribute('datetime'), '2027-01-02');
+    assert.match(await reference.innerText(), /20 kg × 10/);
+  }],
+  ['reused exercise distinguishes previous values from each completed session', async (page, button) => {
+    await button('Lunes').click();
+    const trainingDate = await page.locator('.routine-header time').getAttribute('datetime');
+    await button('Añadir ejercicio').click();
+    await page.locator('[name=nickname]').fill('Remo T');
+    await button('Guardar').click();
+    const fill = async (weightText) => {
+      await page.locator('#set-weight-0').fill(weightText);
+      await button('Copiar a todas las series los valores de la serie 1').click();
+    };
+    await button('Registrar series de Remo T').click();
+    assert.equal(await page.getByText(/^Mejor anterior:/).count(), 0);
+    await fill('20');
+    await button('Guardar y completar').click();
+    await button('Revisar sesión de Remo T').getByText('Registrado: 20 kg × 10', { exact: true }).waitFor();
+
+    await button('Martes').click();
+    const reuse = button('Elegir existente');
+    await reuse.waitFor();
+    const [reuseBox, addBox] = await Promise.all([reuse.boundingBox(), button('Añadir ejercicio').boundingBox()]);
+    assert.ok(reuseBox.x < addBox.x && Math.abs(reuseBox.y - addBox.y) <= 1);
+    const style = await reuse.evaluate(el => {
+      const { backgroundColor, borderTopWidth } = getComputedStyle(el);
+      return { backgroundColor, borderTopWidth };
+    });
+    assert.deepEqual(style, { backgroundColor: 'rgba(0, 0, 0, 0)', borderTopWidth: '0px' });
+    await reuse.click();
+    await page.getByRole('dialog', { name: 'Elegir ejercicio existente' }).waitFor();
+    await page.keyboard.press('ArrowDown');
+    await button('Guardar').click();
+    const upcoming = button('Registrar series de Remo T');
+    const reference = upcoming.getByText(/^Referencia del/);
+    await reference.waitFor();
+    assert.match(await reference.innerText(), /20 kg × 10/);
+    assert.equal(await reference.locator('time').getAttribute('datetime'), trainingDate);
+    await upcoming.click();
+    const prefill = page.getByText(/^Precargado desde el/);
+    assert.equal(await page.locator('#set-weight-0').inputValue(), '20');
+    assert.equal(await prefill.count(), 0);
+    const summary = page.getByText(/^Mejor anterior:/);
+    assert.match(await summary.innerText(), /20 kg × 10.*Igual/s);
+    assert.equal(await summary.locator('time').getAttribute('datetime'), trainingDate);
+    const history = page.getByText('Historial', { exact: true });
+    await history.click();
+    const historyList = page.locator('details').filter({ has: history });
+    assert.equal(await historyList.locator('details').count(), 0);
+    assert.deepEqual(await historyList.getByRole('listitem').allTextContents(), ['20 kg × 10', '20 kg × 10', '20 kg × 10']);
+    await history.click();
+    await fill('25');
+    assert.match(await summary.innerText(), /Sube/);
+    await button('Guardar y completar').click();
+    await button('Revisar sesión de Remo T').getByText('Registrado: 25 kg × 10', { exact: true }).waitFor();
+    await button('Revisar sesión de Remo T').click();
+    await page.getByRole('dialog', { name: 'Corregir sesión' }).waitFor();
+    assert.equal(await prefill.count(), 0);
+    await fill('30');
+    await button('Guardar corrección').click();
+    await button('Revisar sesión de Remo T').getByText('Registrado: 30 kg × 10', { exact: true }).waitFor();
+
+    await button('Lunes').click();
+    await button('Revisar sesión de Remo T').getByText('Registrado: 20 kg × 10', { exact: true }).waitFor();
+    await button('Revisar sesión de Remo T').click();
+    assert.equal(await page.locator('#set-weight-0').inputValue(), '20');
+  }],
+  ['routine edit mode uses the exercise cards and exits back to logging', async (page, button) => {
+    await button('Martes').click();
     await button('Añadir ejercicio').click();
     await page.locator('[name=nickname]').fill('Polea alta');
     await button('Guardar').click();
-    const routine = page.getByText('Editar rutina', { exact: true });
-    assert.match((await routine.innerText()).trim(), /^Editar rutina$/);
-    await routine.click();
-    await button('Editar Polea alta').waitFor();
+    await button('Registrar series de Polea alta').waitFor();
+    assert.equal(await button('Elegir existente').count(), 0);
+    await button('Editar rutina').click();
+    const done = button('Listo');
+    assert.equal(await done.getAttribute('aria-pressed'), 'true');
+    const row = page.getByRole('list', { name: 'Ejercicios del martes' }).getByRole('button', { name: 'Editar Polea alta' });
+    await row.click();
+    await page.getByRole('dialog', { name: 'Editar ejercicio', exact: true }).waitFor();
+    await button('Cancelar').click();
+    assert.equal(await row.evaluate(el => el === document.activeElement), true);
+    await done.click();
+    await button('Registrar series de Polea alta').click();
+    await page.getByRole('dialog', { name: 'Registrar series', exact: true }).waitFor();
+  }],
+  ['the settings gear has an accessible name and opens settings', async (page) => {
+    const gear = page.getByRole('link', { name: 'Ajustes', exact: true });
+    await gear.waitFor();
+    assert.equal(await gear.locator('svg').count(), 1);
+    assert.equal((await gear.innerText()).trim(), '');
+    await gear.click();
+    await page.getByRole('heading', { name: 'Copias de seguridad' }).waitFor();
   }],
   ...[true, false].map(supported => [
     `screen badge toggles directly when the browser ${supported ? 'holds' : 'cannot hold'} the lock`,
@@ -162,6 +316,7 @@ for (const [name, verify, wakeSupported] of [
     await button('Registrar series de Polea alta').click();
     const add = button('Añadir serie');
     await add.waitFor();
+    assert.ok((await add.boundingBox()).x < 80);
     await add.click();
     const fourth = page.locator('#set-weight-3');
     await fourth.waitFor();

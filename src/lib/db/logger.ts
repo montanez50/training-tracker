@@ -1,5 +1,5 @@
 import { Dexie } from 'dexie';
-import type { Draft, Exercise, ExerciseLog, RoutineEntry, WeightUnit } from '../domain/types.ts';
+import type { DatedSet, Draft, Exercise, ExerciseLog, RoutineEntry, WeightUnit } from '../domain/types.ts';
 import { isWeekday, isWorkoutDate } from '../domain/workout-date.ts';
 import { collectSets, emptySetRow, matchesSavedSettings, weightText } from '../domain/sets.ts';
 import { topSet } from '../domain/progress.ts';
@@ -14,6 +14,8 @@ export type RecentSession = { localDate: string; log: ExerciseLog };
 export type LoggerSession = {
   exercise: Exercise; photo: Blob | null; log: ExerciseLog | null; targetReps: number;
   draft: Draft; draftRevision: DraftRevision; baseline: Baseline; recent: RecentSession[];
+  baselineDate: string | null;
+  prefilledFrom: DatedSet | null;
 };
 
 export class LoggerConflict extends Error {
@@ -32,9 +34,9 @@ function revisionOf(draft: Draft | undefined): DraftRevision {
   return draft ? draft.revision ?? `legacy:${draft.updatedAt}` : null;
 }
 
-function seedDraft(key: LoggerKey, exercise: Exercise, entry: RoutineEntry, current: ExerciseLog | null, previous?: ExerciseLog): Draft {
+function seedDraft(key: LoggerKey, exercise: Exercise, entry: RoutineEntry, current: ExerciseLog | null, template?: ExerciseLog): Draft {
   const unit = current?.sets[0]?.unit ?? exercise.unit;
-  const recorded = current?.sets ?? (previous?.sets[0]?.unit === unit ? previous.sets : []);
+  const recorded = current?.sets ?? template?.sets ?? [];
   const plannedSets = current?.plannedSets ?? entry.targetSets;
   const rows = recorded.map((set) => ({ weightText: weightText(set.weightMilli), repsText: String(set.reps) }));
   // Avoid allocating huge placeholder arrays from a routine target. Additional rows remain user-controlled.
@@ -105,11 +107,20 @@ export function createLoggerRepository(db: TrackerDatabase, generation?: string)
           const record = await db.workouts.get(previousLog.workoutId);
           return record ? { localDate: record.localDate, log: previousLog } : null;
         }));
+        const latest = previous[0];
+        const template = !log && !savedDraft && latest?.sets[0]?.unit === exercise.unit ? latest : undefined;
+        const sourceSet = template?.sets.at(-1);
+        const baseline = log ? log.comparisonBaseline : snapshot(latest);
+        const baselineDate = baseline
+          ? (recent.find((session) => session?.log.workoutId === baseline.workoutId)?.localDate ??
+            (await db.workouts.get(baseline.workoutId))?.localDate ?? null)
+          : null;
         return {
           exercise, photo: photo?.blob ?? null, log, targetReps: entry.targetReps,
-          draft: savedDraft ?? seedDraft(key, exercise, entry, log, previous[0]),
+          draft: savedDraft ?? seedDraft(key, exercise, entry, log, template),
+          prefilledFrom: sourceSet && recent[0] ? { localDate: recent[0].localDate, set: sourceSet } : null,
           draftRevision: revisionOf(savedDraft),
-          baseline: log ? log.comparisonBaseline : snapshot(previous[0]),
+          baseline, baselineDate,
           recent: recent.filter((session): session is RecentSession => session !== null)
         };
       });

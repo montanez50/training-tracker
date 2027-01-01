@@ -32,11 +32,19 @@
   const current = $derived(topSet(marked.sets));
   const previous = $derived(session.baseline?.topSet ?? null);
   const comparison = $derived(compareTopSets(current, previous));
+  const changeLabel = $derived(comparison === 'up' ? 'Sube' : comparison === 'down' ? 'Baja' :
+    comparison === 'same' ? 'Igual' : '');
   const setupNotes = $derived(session.exercise.setupNotes);
   const inlineSetup = $derived(Boolean(setupNotes && setupNotes.length <= 12 && !/[\r\n]/.test(setupNotes)));
 
   function beforeUnload(event: BeforeUnloadEvent) {
     if (edited !== persisted || busy) event.preventDefault();
+  }
+
+  function requestDiscard(event: MouseEvent) {
+    (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
+    confirm = 'discard';
+    error = '';
   }
 
   onMount(() => {
@@ -223,7 +231,6 @@
         {#if inlineSetup}
           <p class="text-supporting text-muted-ink">{setupNotes}</p>
         {/if}
-        {#if previous}<p class="text-supporting font-semibold text-ice">Última: {describeSet(previous)}<span class="sr-only">, mejor serie</span></p>{/if}
       </div>
     </section>
 
@@ -237,16 +244,39 @@
       {/if}
       {#each rows as row, index}
         <section class={['series', activeSeries === index && 'series-active']}>
-          <button type="button" class="series-summary" aria-expanded={activeSeries === index}
-            aria-controls={`series-editor-${index}`} aria-label={`Serie ${index + 1}, ${summarize(row)}`}
-            onclick={() => { activeSeries = activeSeries === index ? -1 : index; }}>
-            <span class="font-semibold">Serie {index + 1}</span>
-            {#if activeSeries !== index}<span class="series-value text-supporting text-muted-ink">{summarize(row)}</span>{/if}
-            <svg class="series-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none"
-              stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d={activeSeries === index ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'} />
-            </svg>
-          </button>
+          <div class="series-heading">
+            <button type="button" class="series-summary" aria-expanded={activeSeries === index}
+              aria-controls={`series-editor-${index}`} aria-label={`Serie ${index + 1}, ${summarize(row)}`}
+              onclick={() => { activeSeries = activeSeries === index ? -1 : index; }}>
+              <span class="font-semibold">Serie {index + 1}</span>
+              {#if activeSeries !== index}<span class="series-value text-supporting text-muted-ink">{summarize(row)}</span>{/if}
+              <svg class="series-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none"
+                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d={activeSeries === index ? 'm4 10 4-4 4 4' : 'm4 6 4 4 4-4'} />
+              </svg>
+            </button>
+            {#if activeSeries === index}
+              <div class="series-tools">
+                <button type="button" class="control quiet copy-series text-supporting" disabled={rows.length < 2}
+                  onclick={() => apply(index)}
+                  aria-label={`Copiar a todas las series los valores de la serie ${index + 1}`}>Copiar a todas</button>
+                <details class="series-options">
+                  <summary aria-label={`Opciones de la serie ${index + 1}`}>
+                    <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+                      <circle cx="4" cy="9" r="1.3"/><circle cx="9" cy="9" r="1.3"/><circle cx="14" cy="9" r="1.3"/>
+                    </svg>
+                  </summary>
+                  <div class="series-menu">
+                    <button type="button" class="control quiet text-supporting" aria-label={`Quitar la serie ${index + 1}`}
+                      onclick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); removeSeries(index); }}>Quitar esta serie</button>
+                    {#if needsDiscard && confirm !== 'discard'}
+                      <button type="button" class="control quiet text-supporting" onclick={requestDiscard}>Descartar borrador</button>
+                    {/if}
+                  </div>
+                </details>
+              </div>
+            {/if}
+          </div>
           <div id={`series-editor-${index}`} hidden={activeSeries !== index}>
             {#if activeSeries === index}
               <SetControls {row} {index} unit={session.draft.unit} stepMilli={session.exercise.stepMilli}
@@ -261,20 +291,9 @@
     <div class="series-actions">
       <button type="button" class="control quiet text-supporting add-series" aria-label="Añadir serie"
         disabled={busy} onclick={addSeries}>+ Serie</button>
-      {#if activeSeries >= 0 || needsDiscard}
-        <details class="compact-disclosure series-options">
-          <summary aria-label="Más opciones de series"><span>Más</span></summary>
-          {#if activeSeries >= 0 && activeSeries < rows.length}
-            <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => apply(activeSeries)}
-              aria-label={`Aplicar a todas las series los valores de la serie ${activeSeries + 1}`}>Aplicar a todas</button>
-            <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => removeSeries(activeSeries)}
-              aria-label={`Quitar serie ${activeSeries + 1}`}>Quitar serie {activeSeries + 1}</button>
-          {/if}
-          {#if needsDiscard && confirm !== 'discard'}
-            <button type="button" class="control quiet text-supporting" disabled={busy}
-              onclick={() => { confirm = 'discard'; error = ''; }}>Descartar borrador</button>
-          {/if}
-        </details>
+      {#if activeSeries < 0 && needsDiscard && confirm !== 'discard'}
+        <button type="button" class="control quiet text-supporting" disabled={busy}
+          onclick={requestDiscard}>Descartar borrador</button>
       {/if}
     </div>
 
@@ -285,29 +304,16 @@
       </details>
     {/if}
 
-    <RecentSessions sessions={session.recent}>
-      <section class="best-set" aria-labelledby="best-set-title">
-        <h3 id="best-set-title" class="text-supporting font-semibold">Comparación de la mejor serie</h3>
-        {#if comparison === 'first'}
-          <p class="text-supporting text-muted-ink">Primera sesión · Sin comparación</p>
-        {:else if comparison === 'pending'}
-          <p class="text-supporting text-muted-ink">Registra una serie para comparar.</p>
-        {:else if comparison === 'incomparable'}
-          <p class="text-supporting text-muted-ink">Sin comparación · unidades distintas</p>
-        {:else}
-          <p class={comparison === 'up' ? 'text-progress-up' : comparison === 'down' ? 'text-progress-down' : 'text-progress-same'}>
-            {comparison === 'up' ? 'Sube' : comparison === 'down' ? 'Baja' : 'Igual'}
-            {#if current && previous && current.weightMilli !== previous.weightMilli}
-              · {comparison === 'up' ? 'mejor serie más pesada' : 'mejor serie más ligera'}
-            {:else if current && previous && current.reps !== previous.reps}
-              · {current.reps > previous.reps ? '+' : ''}{current.reps - previous.reps} rep.
-            {/if}
-          </p>
+    {#if previous}
+      <p class="best-set text-supporting text-muted-ink">
+        Mejor anterior: {describeSet(previous)}
+        {#if session.baselineDate} · <time datetime={session.baselineDate}>{describeDate(session.baselineDate)}</time>{/if}
+        {#if changeLabel}
+          · <span class={comparison === 'up' ? 'text-progress-up' : comparison === 'down' ? 'text-progress-down' : 'text-progress-same'}>{changeLabel}</span>
         {/if}
-        {#if previous}<p class="text-supporting text-muted-ink">Anterior: {describeSet(previous)}</p>{/if}
-        {#if current}<p class="text-supporting">Ahora: {describeSet(current)}</p>{/if}
-      </section>
-    </RecentSessions>
+      </p>
+    {/if}
+    {#if session.recent.length}<RecentSessions sessions={session.recent} />{/if}
   </div>
   <footer class="sheet-footer grid gap-2">
     {#if error}<p role="alert" class="text-supporting text-danger">{error}</p>{/if}
@@ -351,6 +357,12 @@
   .photo-placeholder { min-height: 80px; display: grid; place-items: center; padding: 4px; text-align: center; }
   .series { min-inline-size: 0; }
   .series-active { background: var(--color-raised); border-radius: var(--radius-panel); }
+  .series-active .series-heading, .series-tools {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  }
+  .series-active .series-summary { display: inline-flex; width: auto; }
+  .series-tools { justify-content: flex-end; margin-inline-start: auto; }
+  .copy-series { color: var(--color-ice); padding-inline: 6px; }
   .series-legend {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
     width: 100%; gap: 4px 12px; margin-bottom: 8px; font-weight: 800;
@@ -364,12 +376,21 @@
   .series-value { text-align: end; }
   .series-chevron { grid-column: 3; inline-size: 1rem; block-size: 1rem; color: var(--color-muted-ink); }
   .series-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-  .series-options[open] { text-align: end; }
-  .series-options > summary { margin-inline-start: auto; }
-  .series-options > summary span { background: var(--color-raised); }
+  .series-options { position: relative; }
+  .series-options > summary {
+    display: grid; place-items: center; width: 48px; min-height: 48px; cursor: pointer;
+    list-style: none; color: var(--color-muted-ink);
+  }
+  .series-options > summary::-webkit-details-marker { display: none; }
+  .series-menu {
+    display: grid; position: absolute; inset-inline-end: 4px; z-index: 1;
+    width: max-content; max-width: min(15rem, 68vw); padding: 4px;
+    background: var(--color-ink); border: 1px solid var(--color-rule); border-radius: var(--radius-sheet);
+  }
+  .series-menu button { justify-content: flex-start; text-align: start; }
   .add-series { color: var(--color-ice); padding-inline: 12px; }
   .comparison { padding-inline: 12px; }
-  .best-set { margin-top: .75rem; }
+  .best-set { padding-inline: 12px; }
   summary.control { display: list-item; padding-inline: 0; text-align: start; cursor: pointer; }
   @media (max-width: 380px) {
     .machine { grid-template-columns: min(88px, 30%) minmax(0, 1fr); gap: 8px; min-height: auto; padding-bottom: 8px; }

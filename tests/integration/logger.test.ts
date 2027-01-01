@@ -135,12 +135,14 @@ test('latest prior session crosses routine days; corrections freeze the original
       assert.equal(view.recent.length, 5);
       assert.equal(view.recent[0].localDate, '2027-01-06');
       assert.equal(view.baseline?.topSet.weightMilli, 46000);
+      assert.equal(view.baselineDate, '2027-01-06');
       assert.deepEqual(view.draft.rows, rows('46', '46', '46'));
     }
     await logger.commit({ ...view.draft, rows: rows(`${40 + date}`, `${40 + date}`, `${40 + date}`) }, null, view.baseline);
   }
   const focalKey = key('2027-01-07', 2);
   const original = await logger.read(focalKey);
+  assert.equal(original.baselineDate, '2027-01-06');
   const earlierKey = key('2027-01-06');
   const earlier = await logger.read(earlierKey);
   assert.deepEqual(earlier.draft.rows, rows('46', '46', '46'));
@@ -154,9 +156,51 @@ test('latest prior session crosses routine days; corrections freeze the original
   const next = await logger.read(key('2027-01-08'));
   assert.equal(next.draft.unit, 'lb');
   assert.equal(next.draft.rows[0].weightText, '');
+  assert.equal(next.prefilledFrom, null);
   assert.equal(next.baseline?.topSet.unit, 'kg');
   const first = await logger.read(key('2027-01-01', 2));
   assert.equal(first.baseline, null);
+});
+
+test('a reused exercise shows the set recorded for each day after a correction', async (t) => {
+  const { logger, routines, key } = await setup(t);
+  const monday = key('2027-01-04');
+  const tuesday = key('2027-01-05', 2);
+  const first = await logger.read(monday);
+  const original = await logger.commit({ ...first.draft, rows: rows('22', '21', '20') }, null, first.baseline);
+  const [upcoming] = await routines.readDay(2, tuesday.localDate);
+  assert.equal(upcoming.recordedSet, null);
+  assert.deepEqual(upcoming.reference, { localDate: monday.localDate, set: original.sets[2] });
+
+  const second = await logger.read(tuesday);
+  await logger.commit({ ...second.draft, rows: rows('25', '25', '25') }, null, second.baseline);
+  const correction = await logger.read(tuesday);
+  const updated = await logger.commit({ ...correction.draft, rows: rows('30', '30', '30') }, null, correction.baseline);
+  const [mondayRow] = await routines.readDay(1, monday.localDate);
+  const [tuesdayRow] = await routines.readDay(2, tuesday.localDate);
+  assert.equal(mondayRow.completed, true);
+  assert.equal(tuesdayRow.completed, true);
+  assert.deepEqual(mondayRow.recordedSet, original.sets[2]);
+  assert.deepEqual(tuesdayRow.recordedSet, updated.sets[2]);
+  assert.equal(mondayRow.reference, null);
+  assert.deepEqual((await logger.read(monday)).log, original);
+});
+
+test('prefill identifies the session actually copied, not a correction or a reopened draft', async (t) => {
+  const { logger, key } = await setup(t);
+  const monday = key('2027-01-04');
+  const tuesday = key('2027-01-05', 2);
+  const first = await logger.read(monday);
+  assert.equal(first.prefilledFrom, null);
+  const saved = await logger.commit({ ...first.draft, rows: rows('22', '21', '20') }, null, first.baseline);
+  const prefilled = await logger.read(tuesday);
+  assert.deepEqual(prefilled.draft.rows, rows('22', '21', '20'));
+  assert.deepEqual(prefilled.prefilledFrom, { localDate: monday.localDate, set: saved.sets[2] });
+  await logger.persistDraft({ ...prefilled.draft, rows: rows('25', '25', '25') }, prefilled.draftRevision);
+  const reopened = await logger.read(tuesday);
+  assert.deepEqual(reopened.draft.rows, rows('25', '25', '25'));
+  assert.equal(reopened.prefilledFrom, null);
+  assert.equal((await logger.read(monday)).prefilledFrom, null);
 });
 
 test('another tab cannot overwrite a newer draft or a saved correction', async (t) => {

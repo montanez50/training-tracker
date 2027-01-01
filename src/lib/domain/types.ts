@@ -13,6 +13,7 @@ export type Workout = {
   id: string; localDate: string; routineWeekday: Weekday; startedAt: number; updatedAt: number;
 };
 export type RecordedSet = { weightMilli: number; reps: number; unit: WeightUnit };
+export type DatedSet = { localDate: string; set: RecordedSet };
 export type ExerciseLog = {
   workoutId: string; exerciseId: string; completedAt: number; updatedAt: number; plannedSets: number;
   sets: RecordedSet[];

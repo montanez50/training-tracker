@@ -1,13 +1,13 @@
 <script lang="ts">
   import type { RoutineRow } from '$lib/db/routines';
+  import { describeDate, describeSet } from '$lib/features/logger/labels';
   import { exerciseLabel } from './labels';
 
-  let { row, log, disabled, next = false }: {
-    row: RoutineRow; log(origin?: DOMRect): void; disabled: boolean; next?: boolean;
+  let { row, activate, disabled, next = false, editing = false }: {
+    row: RoutineRow; activate(origin?: DOMRect): void; disabled: boolean; next?: boolean; editing?: boolean;
   } = $props();
   let photo = $state<string | null>(null);
   let thumbnail = $state<HTMLImageElement>();
-  const format = new Intl.NumberFormat('es', { maximumFractionDigits: 3 });
 
   $effect(() => {
     const url = row.exercise.thumbnail ? URL.createObjectURL(row.exercise.thumbnail) : null;
@@ -17,8 +17,8 @@
 </script>
 
 <li class={['exercise-row', next && 'next']}>
-  <button class="row-content" type="button" {disabled} onclick={() => log(photo ? thumbnail?.getBoundingClientRect() : undefined)}
-    aria-label={`${row.completed ? 'Revisar sesión de' : 'Registrar series de'} ${exerciseLabel(row.exercise)}`}>
+  <button class="row-content" type="button" {disabled} onclick={() => activate(!editing && photo ? thumbnail?.getBoundingClientRect() : undefined)}
+    aria-label={`${editing ? 'Editar' : row.completed ? 'Revisar sesión de' : 'Registrar series de'} ${exerciseLabel(row.exercise)}`}>
     {#if photo}
       <img bind:this={thumbnail} class="exercise-thumbnail rounded-control" src={photo} alt="Foto de la máquina" width="96" height="80" />
     {:else}
@@ -29,18 +29,24 @@
     <span class="row-details">
       <span class="row-name block">{exerciseLabel(row.exercise)}</span>
       <span class="block text-supporting text-muted-ink">{row.entry.targetSets} series · {row.entry.targetReps} rep.</span>
-      {#if row.previousSet}
+      {#if row.recordedSet}
+        <span class="block text-supporting text-muted-ink">Registrado: {describeSet(row.recordedSet)}</span>
+      {:else if row.reference}
         <span class="row-result block text-supporting text-muted-ink">
-          Última: {format.format(row.previousSet.weightMilli / 1000)} {row.previousSet.unit} × {row.previousSet.reps}
+          Referencia del <time datetime={row.reference.localDate}>{describeDate(row.reference.localDate)}</time>: {describeSet(row.reference.set)}
         </span>
       {:else if !row.completed}
         <span class="block text-supporting text-muted-ink">Sin sesiones previas</span>
       {/if}
       {#if row.completed}<span class="block text-supporting font-semibold text-progress-up">Hecho<span class="sr-only"> hoy</span></span>{/if}
     </span>
-    <svg class={row.completed ? 'row-icon text-progress-up' : 'row-icon text-muted-ink'} aria-hidden="true"
+    <svg class={editing ? 'row-icon text-ice' : row.completed ? 'row-icon text-progress-up' : 'row-icon text-muted-ink'} aria-hidden="true"
       viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d={row.completed ? 'm3 8 3 3 7-7' : 'm6 3 5 5-5 5'} />
+      {#if editing}
+        <path d="M3 10.5 10.5 3 13 5.5 5.5 13H3zm6-6L11.5 7" />
+      {:else}
+        <path d={row.completed ? 'm3 8 3 3 7-7' : 'm6 3 5 5-5 5'} />
+      {/if}
     </svg>
   </button>
 </li>
