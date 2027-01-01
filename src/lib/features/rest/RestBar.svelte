@@ -7,47 +7,40 @@
   const display = $derived(`${Math.floor(view.seconds / 60)}:${String(view.seconds % 60).padStart(2, '0')}`);
 </script>
 
-{#snippet presets()}
-  <div class="presets flex flex-wrap gap-2">
-    {#each restPresets as duration}
-      <button class="control secondary grow" type="button" {disabled} onclick={() => start(duration)}
-        aria-label={`Iniciar descanso de ${duration} segundos`}>{duration} s</button>
-    {/each}
-  </div>
-{/snippet}
-
-<aside class="rest-dock surface-panel" aria-label="Temporizador de descanso">
-  <div class="flex flex-wrap items-center justify-between gap-x-2">
+<aside class="rest-dock" aria-label="Temporizador de descanso">
+  <div class="rest-row">
     <h2 class="font-semibold">Descanso</h2>
-    {#if view.phase === 'running'}
+    {#if view.phase === 'idle'}
+      <div class="presets" role="group" aria-label="Duración del descanso">
+        {#each restPresets as duration}
+          <button class="control quiet" type="button" {disabled} onclick={() => start(duration)}
+            aria-label={`Iniciar descanso de ${duration} segundos`}>{duration} s</button>
+        {/each}
+      </div>
+    {:else if view.phase === 'running'}
       <span class="countdown font-display text-ice" role="timer" aria-label={`Tiempo restante: ${view.seconds} segundos`}>{display}</span>
-    {:else if view.phase === 'finished'}
-      <p class="font-semibold text-progress-up" role="status">Descanso terminado</p>
     {:else}
-      <p class="text-supporting text-muted-ink">Sin temporizador</p>
+      <p class="text-supporting font-semibold text-progress-up" role="status">Descanso terminado</p>
     {/if}
     {#if view.phase !== 'idle'}
       <button class="control quiet" type="button" {disabled} onclick={stop}>Detener</button>
     {/if}
   </div>
-  {#if view.phase === 'idle'}
-    {@render presets()}
-  {:else}
-    <details>
-      <summary class="cursor-pointer text-supporting text-muted-ink">Cambiar duración</summary>
-      {@render presets()}
-    </details>
-  {/if}
   {#if error}<p role="alert" class="mt-2 text-supporting text-danger">{error}</p>{/if}
 </aside>
 
 <style>
   .rest-dock {
     position: sticky; bottom: max(0.5rem, env(safe-area-inset-bottom));
-    z-index: 2; margin-top: 1rem; padding: 0.5rem 0.75rem;
+    z-index: 2; margin-top: 8px; padding: 4px 10px;
+    border-radius: var(--radius-sheet); border: 1px solid var(--color-rule);
+    background: var(--color-slate-sheet); overflow-wrap: anywhere;
   }
-  .secondary { border-color: var(--color-outline-raised); }
+  .rest-row, .presets {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 4px;
+  }
+  .rest-row > h2 { color: var(--color-muted-ink); font-size: var(--text-supporting); }
   .countdown { font-size: 1.5rem; font-weight: 800; }
-  .presets { margin-top: .375rem; }
-  summary { min-height: 48px; padding-block: .75rem; }
+  .presets .control { min-height: 48px; padding-inline: 8px; }
+  .presets .control + .control { border-inline-start: 1px solid var(--color-rule); border-radius: 0; }
 </style>

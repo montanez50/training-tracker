@@ -230,8 +230,12 @@
     </ul>
   {/if}
   {#if loaded && !failed && (rows.length || choices.length)}
-    <details class="routine-options text-supporting text-muted-ink">
-      <summary>Opciones de rutina</summary>
+    <details class="routine-options compact-disclosure text-supporting text-muted-ink">
+      <summary>
+        <span><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="3" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="13" cy="8" r="1.25"/>
+        </svg>Editar rutina</span>
+      </summary>
       <ul>
         {#if choices.length}
           <li><button class="control quiet" type="button" disabled={Boolean(editor) || loggerOpening}
@@ -271,7 +275,7 @@
   .routine-header { padding-block: 8px 12px; }
   .routine-header time { display: inline-block; }
   .routine-header time::first-letter { text-transform: uppercase; }
-  .routine-options summary { min-height: 48px; padding-block: .75rem; cursor: pointer; }
+  .routine-options ul { padding: 0 6px; }
   .routine-options li { overflow-wrap: anywhere; }
   .exercise-heading { margin-block: 12px 4px; }
   .add-exercise { color: var(--color-ice); padding-inline: 6px; }

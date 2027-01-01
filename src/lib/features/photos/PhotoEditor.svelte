@@ -89,9 +89,9 @@
   <h3 id="photo-title" class="text-exercise font-semibold">Foto de la máquina</h3>
   <p class="text-supporting text-muted-ink">La rutina muestra el recorte; el registro conserva la foto completa.</p>
   <div class="flex flex-wrap gap-2">
-    <button type="button" class="control primary" disabled={busy} onclick={() => camera.click()}>Tomar foto</button>
-    <button type="button" class="control secondary" disabled={busy} onclick={() => picker.click()}>Elegir foto</button>
-    <button type="button" class="control text-supporting" disabled={busy} onclick={reset}>
+    <button type="button" class="control secondary text-supporting" disabled={busy} onclick={() => camera.click()}>Tomar foto</button>
+    <button type="button" class="control secondary text-supporting" disabled={busy} onclick={() => picker.click()}>Elegir foto</button>
+    <button type="button" class="control quiet text-supporting" disabled={busy} onclick={reset}>
       {existing?.photoId ? 'Conservar foto actual' : 'Omitir por ahora'}
     </button>
   </div>
@@ -136,7 +136,6 @@
 </section>
 
 <style>
-  .photo-tools { border-bottom: 1px solid var(--color-outline-raised); }
   .secondary { border-color: var(--color-outline-raised); }
   .preview { max-width: 15rem; }
   .preview figcaption { margin-top: 0.25rem; }

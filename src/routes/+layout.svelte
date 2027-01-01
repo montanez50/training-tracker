@@ -147,22 +147,24 @@
       </button>
     </aside>
   {/if}
-  <div class="status-line" role="status">
-    {#if registrationFailed}
-      <p>No se pudo preparar el modo sin conexión. Vuelve a cargar cuando tengas conexión.</p>
-    {:else if offlineReady}
-      <p>Disponible sin conexión</p>
-    {/if}
-  </div>
-  <details class="screen-options text-supporting text-muted-ink">
-    <summary>Opciones de pantalla</summary>
+  <div class="screen-utilities">
+    <div class="offline-status text-supporting text-muted-ink" role="status">
+      {#if registrationFailed}
+        <p>No se pudo preparar el modo sin conexión. Vuelve a cargar cuando tengas conexión.</p>
+      {:else if offlineReady}
+        <p>Disponible sin conexión</p>
+      {/if}
+    </div>
     <WakeControl enabled={keepAwake} state={wakeState} disabled={!ready || wakeBusy} toggle={() => void toggleWake()} />
-  </details>
+  </div>
   {#if wakeError}<p class="text-supporting text-danger" role="alert">{wakeError}</p>{/if}
   <RestBar {view} disabled={!ready || timerBusy} error={restError}
     start={(duration) => void changeTimer(duration)} stop={() => void changeTimer()} />
 </div>
 
 <style>
-  .screen-options summary { min-height: 48px; padding-block: .75rem; cursor: pointer; }
+  .screen-utilities {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 0 8px; margin-top: 12px; overflow-wrap: anywhere;
+  }
 </style>

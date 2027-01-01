@@ -86,7 +86,9 @@ for (const [width, height, scale, notes] of [
         assert.equal(await page.getByText(notes, { exact: true }).isVisible(), true);
       }
       if (compareSketch) {
-        await page.getByText('Opciones de series', { exact: true }).click();
+        await page.getByLabel('Más opciones de series', { exact: true }).click();
+        await button('Descartar borrador').click();
+        await button('Conservar borrador').click();
         await button('Aplicar a todas las series los valores de la serie 1').click();
         const last = page.getByRole('button', { name: /^Serie 3,/ });
         assert.match(await last.getAttribute('aria-label'), /125,125 kg × 10/);
@@ -96,12 +98,113 @@ for (const [width, height, scale, notes] of [
         assert.equal(await page.locator('#set-weight-3').count(), 0);
         await button('Guardar y completar').click();
         await button('Revisar sesión de Polea alta').waitFor();
-        await page.getByText('Opciones de rutina', { exact: true }).click();
+        await page.getByText('Editar rutina', { exact: true }).click();
         await button('Editar Polea alta').click();
         await page.getByRole('heading', { name: 'Editar ejercicio' }).waitFor();
         await button('Cancelar').click();
         assert.equal(await button('Editar Polea alta').evaluate(item => item === document.activeElement), true);
       }
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
+for (const [name, verify, wakeSupported] of [
+  ['routine edit options remain a compact disclosure', async (page, button) => {
+    await button('Añadir ejercicio').click();
+    await page.locator('[name=nickname]').fill('Polea alta');
+    await button('Guardar').click();
+    const routine = page.getByText('Editar rutina', { exact: true });
+    assert.match((await routine.innerText()).trim(), /^Editar rutina$/);
+    await routine.click();
+    await button('Editar Polea alta').waitFor();
+  }],
+  ...[true, false].map(supported => [
+    `screen badge toggles directly when the browser ${supported ? 'holds' : 'cannot hold'} the lock`,
+    async (page) => {
+      const screen = page.getByRole('switch', { name: 'Pantalla: mantener pantalla encendida' });
+      assert.equal(await screen.isVisible(), true);
+      assert.equal(await screen.getAttribute('aria-checked'), 'false');
+      const color = () => screen.locator('span').evaluate(el => getComputedStyle(el).backgroundColor);
+      const idle = await color();
+      const status = (label) => page.waitForFunction(value =>
+        document.getElementById('wake-lock-state')?.textContent === value, label);
+      await screen.click();
+      await status(supported ? 'Activo' : 'No disponible en este navegador');
+      assert.equal(await screen.getAttribute('aria-checked'), 'true');
+      assert.equal(await color(), supported ? 'rgb(189, 235, 255)' : idle);
+      if (!supported) assert.equal(await page.getByText('No disponible en este navegador', { exact: true }).isVisible(), true);
+      await screen.click();
+      await status('Desactivado');
+      assert.equal(await screen.getAttribute('aria-checked'), 'false');
+      assert.equal(await color(), idle);
+    },
+    supported
+  ]),
+  ['adding an exercise opens a focused sheet with Save anchored', async (page, button) => {
+    const heading = page.getByRole('heading', { name: 'Añadir ejercicio', exact: true });
+    const open = button('Añadir ejercicio');
+    await open.click();
+    const sheet = page.getByRole('dialog', { name: 'Añadir ejercicio' });
+    assert.equal(await sheet.isVisible(), true);
+    assert.equal(await heading.evaluate(el => el === document.activeElement), true);
+    const save = await sheet.getByRole('button', { name: 'Guardar', exact: true }).boundingBox();
+    assert.ok(save.height >= 56 && save.y + save.height <= 844);
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({ state: 'hidden' });
+    assert.equal(await open.evaluate(el => el === document.activeElement), true);
+  }],
+  ['adding a set is direct and opens its controls', async (page, button) => {
+    await button('Añadir ejercicio').click();
+    await page.locator('[name=nickname]').fill('Polea alta');
+    await button('Guardar').click();
+    await button('Registrar series de Polea alta').click();
+    const add = button('Añadir serie');
+    await add.waitFor();
+    await add.click();
+    const fourth = page.locator('#set-weight-3');
+    await fourth.waitFor();
+    assert.equal(await fourth.evaluate(el => el === document.activeElement), true);
+  }],
+  ['the rest timer only offers Stop while running', async (page, button) => {
+    const rest = page.getByRole('complementary', { name: 'Temporizador de descanso' });
+    await button('Iniciar descanso de 60 segundos').click();
+    await rest.getByRole('timer').waitFor();
+    assert.equal(await rest.getByText('Cambiar duración').count(), 0);
+    assert.deepEqual(await rest.getByRole('button').allTextContents(), ['Detener']);
+    await button('Detener').click();
+    assert.equal(await rest.getByText('Sin temporizador').count(), 0);
+    for (const seconds of [60, 90, 120]) {
+      await button(`Iniciar descanso de ${seconds} segundos`).waitFor();
+    }
+  }]
+]) {
+  test(name, async () => {
+    const browser = await chromium.launch({ executablePath });
+    try {
+      const context = await browser.newContext({
+        ...devices['Pixel 7'], viewport: { width: 390, height: 844 }, reducedMotion: 'reduce'
+      });
+      const page = await context.newPage();
+      page.setDefaultTimeout(7000);
+      if (wakeSupported !== undefined) {
+        await page.addInitScript(supported => {
+          Object.defineProperty(navigator, 'wakeLock', {
+            value: supported ? { async request() {
+              const lock = new EventTarget();
+              lock.released = false;
+              lock.release = async () => {
+                lock.released = true;
+                lock.dispatchEvent(new Event('release'));
+              };
+              return lock;
+            } } : undefined
+          });
+        }, wakeSupported);
+      }
+      await page.goto(url);
+      await verify(page, (label) => page.getByRole('button', { name: label, exact: true }));
     } finally {
       await browser.close();
     }

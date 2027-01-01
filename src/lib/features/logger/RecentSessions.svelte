@@ -1,10 +1,11 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { RecentSession } from '$lib/db/logger';
   import { describeDate, describeSet } from './labels';
-  let { sessions }: { sessions: RecentSession[] } = $props();
+  let { sessions, children }: { sessions: RecentSession[]; children: Snippet } = $props();
 </script>
 
-<details class="border-t border-rule">
+<details class="session-history">
   <summary class="history-summary text-supporting font-semibold text-muted-ink">
     Sesiones recientes<span class="sr-only"> ({sessions.length})</span>
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -27,6 +28,7 @@
       </details>
     {/each}
   {/if}
+  {@render children()}
 </details>
 
 <style>
@@ -36,4 +38,5 @@
   }
   .history-summary svg { flex: none; }
   details[open] > .history-summary svg { transform: rotate(90deg); }
+  .session-history { padding-inline: 12px; }
 </style>

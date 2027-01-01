@@ -19,6 +19,8 @@
     loadPhoto(id: string): Promise<Photo | undefined>;
   } = $props();
 
+  let dialog: HTMLDialogElement;
+  let heading: HTMLHeadingElement;
   let form: HTMLFormElement;
   let busy = $state(false);
   let photoBusy = $state(false);
@@ -28,8 +30,9 @@
   const stepFormat = new Intl.NumberFormat('es', { useGrouping: false, maximumFractionDigits: 3 });
 
   onMount(() => {
+    dialog.showModal();
     if (mode === 'assign') form.querySelector('select')?.focus();
-    else form.previousElementSibling instanceof HTMLElement && form.previousElementSibling.focus();
+    else heading.focus();
   });
 
   async function submit(event: SubmitEvent) {
@@ -85,11 +88,15 @@
   }
 </script>
 
-<section class="editor surface-panel p-4" aria-labelledby="editor-title">
-  <h2 id="editor-title" tabindex="-1" class="text-exercise font-semibold">
-    {mode === 'assign' ? 'Elegir ejercicio existente' : mode === 'edit' ? 'Editar ejercicio' : 'Añadir ejercicio'}
-  </h2>
-  <form bind:this={form} onsubmit={submit}>
+<dialog bind:this={dialog} class="work-sheet" aria-labelledby="editor-title"
+  oncancel={(event) => { event.preventDefault(); if (!busy) cancel(); }}>
+  <header class="sheet-header screen-heading">
+    <h2 bind:this={heading} id="editor-title" tabindex="-1" class="display-title condensed-title editor-title">
+      {mode === 'assign' ? 'Elegir ejercicio existente' : mode === 'edit' ? 'Editar ejercicio' : 'Añadir ejercicio'}
+    </h2>
+    <button class="control quiet" type="button" disabled={busy} onclick={cancel}>Cancelar</button>
+  </header>
+  <form bind:this={form} id="exercise-form" class="sheet-body" onsubmit={submit}>
     <fieldset disabled={busy} class="grid min-w-0 gap-3">
       {#if mode === 'assign'}
         <label>Ejercicio
@@ -134,13 +141,6 @@
       </div>
       {#if mode === 'edit'}
         <p class="text-supporting text-muted-ink">El nombre y los ajustes se comparten entre días. Las series y repeticiones objetivo solo cambian en este día.</p>
-      {/if}
-      {#if error}<p role="alert" class="text-danger">{error}</p>{/if}
-      <div class="flex flex-wrap gap-2">
-        <button class="control primary min-h-14" type="submit" disabled={photoBusy}>{busy ? 'Guardando…' : 'Guardar'}</button>
-        <button class="control secondary" type="button" onclick={cancel}>Cancelar</button>
-      </div>
-      {#if mode === 'edit'}
         {#if confirmRemove}
           <p>Se quitará de este día, pero conservarás el ejercicio y su historial.</p>
           <div class="flex flex-wrap gap-2">
@@ -155,13 +155,19 @@
       {/if}
     </fieldset>
   </form>
-</section>
+  <footer class="sheet-footer grid gap-2">
+    {#if error}<p role="alert" class="text-supporting text-danger">{error}</p>{/if}
+    <button class="control primary sheet-save" type="submit" form="exercise-form" disabled={busy || photoBusy}>
+      {busy ? 'Guardando…' : 'Guardar'}
+    </button>
+  </footer>
+</dialog>
 
 <style>
-  form { margin-top: 0.75rem; }
-  label { display: grid; gap: 0.25rem; min-width: 0; }
+  .editor-title { font-size: clamp(1.5rem, 8vw, 2.25rem); }
+  label { display: grid; gap: 0.25rem; min-width: 0; font-weight: 600; }
   input, select, textarea {
-    min-height: 3rem; width: 100%; padding: 0.5rem 0.75rem;
+    min-height: 3rem; width: 100%; padding: 0.5rem 0.75rem; font-weight: 400;
     border: 1px solid var(--color-outline-raised); border-radius: var(--radius-control); background: var(--color-ink);
   }
   .secondary { border-color: var(--color-outline-raised); }

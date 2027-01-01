@@ -198,9 +198,9 @@
   }
 </script>
 
-<dialog bind:this={dialog} aria-labelledby="logger-title" class="logger rounded-t-panel bg-raised shadow-panel"
+<dialog bind:this={dialog} aria-labelledby="logger-title" class="work-sheet logger"
   oncancel={(event) => { event.preventDefault(); void closeWithDraft(); }}>
-  <header class="logger-header screen-heading">
+  <header class="sheet-header screen-heading">
     <div>
       <h2 id="logger-title" tabindex="-1" class="display-title condensed-title">
         {#if session.log}Corregir sesión{:else}Registrar<span class="sr-only"> series</span>{/if}
@@ -211,7 +211,7 @@
     </div>
     <button type="button" class="control quiet" disabled={busy} onclick={closeWithDraft}>Cerrar</button>
   </header>
-  <div class="logger-body">
+  <div class="sheet-body logger-body">
     <section class="machine">
       {#if photoUrl}
         <img bind:this={machinePhoto} class="machine-photo rounded-control bg-ink" src={photoUrl} alt="Foto completa de la máquina" />
@@ -236,7 +236,7 @@
         <p class="text-supporting text-muted-ink">Puedes añadir más series hasta alcanzar tu objetivo.</p>
       {/if}
       {#each rows as row, index}
-        <section class={['series', activeSeries === index && 'surface-panel']}>
+        <section class={['series', activeSeries === index && 'series-active']}>
           <button type="button" class="series-summary" aria-expanded={activeSeries === index}
             aria-controls={`series-editor-${index}`} aria-label={`Serie ${index + 1}, ${summarize(row)}`}
             onclick={() => { activeSeries = activeSeries === index ? -1 : index; }}>
@@ -258,19 +258,25 @@
       {/each}
     </fieldset>
 
-    <RecentSessions sessions={session.recent} />
-    <details class="comparison">
-      <summary class="control quiet text-supporting">Opciones de series</summary>
-      <div class="flex flex-wrap items-center gap-x-2">
-        <button type="button" class="control quiet text-supporting" disabled={busy} onclick={addSeries}>Añadir serie</button>
-        {#if activeSeries >= 0 && activeSeries < rows.length}
-          <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => apply(activeSeries)}
-            aria-label={`Aplicar a todas las series los valores de la serie ${activeSeries + 1}`}>Aplicar a todas</button>
-          <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => removeSeries(activeSeries)}
-            aria-label={`Quitar serie ${activeSeries + 1}`}>Quitar serie {activeSeries + 1}</button>
-        {/if}
-      </div>
-    </details>
+    <div class="series-actions">
+      <button type="button" class="control quiet text-supporting add-series" aria-label="Añadir serie"
+        disabled={busy} onclick={addSeries}>+ Serie</button>
+      {#if activeSeries >= 0 || needsDiscard}
+        <details class="compact-disclosure series-options">
+          <summary aria-label="Más opciones de series"><span>Más</span></summary>
+          {#if activeSeries >= 0 && activeSeries < rows.length}
+            <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => apply(activeSeries)}
+              aria-label={`Aplicar a todas las series los valores de la serie ${activeSeries + 1}`}>Aplicar a todas</button>
+            <button type="button" class="control quiet text-supporting" disabled={busy} onclick={() => removeSeries(activeSeries)}
+              aria-label={`Quitar serie ${activeSeries + 1}`}>Quitar serie {activeSeries + 1}</button>
+          {/if}
+          {#if needsDiscard && confirm !== 'discard'}
+            <button type="button" class="control quiet text-supporting" disabled={busy}
+              onclick={() => { confirm = 'discard'; error = ''; }}>Descartar borrador</button>
+          {/if}
+        </details>
+      {/if}
+    </div>
 
     {#if setupNotes && !inlineSetup}
       <details class="comparison">
@@ -279,33 +285,31 @@
       </details>
     {/if}
 
-    <details class="comparison">
-      <summary class="control quiet text-supporting">Comparación de la mejor serie</summary>
-      {#if comparison === 'first'}
-        <p class="text-supporting text-muted-ink">Primera sesión · Sin comparación</p>
-      {:else if comparison === 'pending'}
-        <p class="text-supporting text-muted-ink">Registra una serie para comparar.</p>
-      {:else if comparison === 'incomparable'}
-        <p class="text-supporting text-muted-ink">Sin comparación · unidades distintas</p>
-      {:else}
-        <p class={comparison === 'up' ? 'text-progress-up' : comparison === 'down' ? 'text-progress-down' : 'text-progress-same'}>
-          {comparison === 'up' ? 'Sube' : comparison === 'down' ? 'Baja' : 'Igual'}
-          {#if current && previous && current.weightMilli !== previous.weightMilli}
-            · {comparison === 'up' ? 'mejor serie más pesada' : 'mejor serie más ligera'}
-          {:else if current && previous && current.reps !== previous.reps}
-            · {current.reps > previous.reps ? '+' : ''}{current.reps - previous.reps} rep.
-          {/if}
-        </p>
-      {/if}
-      {#if previous}<p class="text-supporting text-muted-ink">Anterior: {describeSet(previous)}</p>{/if}
-      {#if current}<p class="text-supporting">Ahora: {describeSet(current)}</p>{/if}
-    </details>
-    {#if needsDiscard && confirm !== 'discard'}
-      <button type="button" class="control quiet justify-self-start" disabled={busy}
-        onclick={() => { confirm = 'discard'; error = ''; }}>Descartar borrador</button>
-    {/if}
+    <RecentSessions sessions={session.recent}>
+      <section class="best-set" aria-labelledby="best-set-title">
+        <h3 id="best-set-title" class="text-supporting font-semibold">Comparación de la mejor serie</h3>
+        {#if comparison === 'first'}
+          <p class="text-supporting text-muted-ink">Primera sesión · Sin comparación</p>
+        {:else if comparison === 'pending'}
+          <p class="text-supporting text-muted-ink">Registra una serie para comparar.</p>
+        {:else if comparison === 'incomparable'}
+          <p class="text-supporting text-muted-ink">Sin comparación · unidades distintas</p>
+        {:else}
+          <p class={comparison === 'up' ? 'text-progress-up' : comparison === 'down' ? 'text-progress-down' : 'text-progress-same'}>
+            {comparison === 'up' ? 'Sube' : comparison === 'down' ? 'Baja' : 'Igual'}
+            {#if current && previous && current.weightMilli !== previous.weightMilli}
+              · {comparison === 'up' ? 'mejor serie más pesada' : 'mejor serie más ligera'}
+            {:else if current && previous && current.reps !== previous.reps}
+              · {current.reps > previous.reps ? '+' : ''}{current.reps - previous.reps} rep.
+            {/if}
+          </p>
+        {/if}
+        {#if previous}<p class="text-supporting text-muted-ink">Anterior: {describeSet(previous)}</p>{/if}
+        {#if current}<p class="text-supporting">Ahora: {describeSet(current)}</p>{/if}
+      </section>
+    </RecentSessions>
   </div>
-  <footer class="logger-footer grid gap-2 border-t border-outline-raised">
+  <footer class="sheet-footer grid gap-2">
     {#if error}<p role="alert" class="text-supporting text-danger">{error}</p>{/if}
     {#if persistenceError}
       <p role="alert" class="text-supporting text-danger">{persistenceError}</p>
@@ -315,7 +319,7 @@
     {/if}
     {#if confirm === 'partial'}
       <p class="text-supporting">Se guardarán solo las series completas.</p>
-      <button type="button" class="control primary save-action" disabled={busy} onclick={() => save(true)}>
+      <button type="button" class="control primary sheet-save" disabled={busy} onclick={() => save(true)}>
         {busy ? 'Guardando…' : `Completar con ${marked.sets.length} de ${session.draft.plannedSets} series`}
       </button>
       <button type="button" class="control secondary" disabled={busy} onclick={() => { confirm = null; }}>Seguir editando</button>
@@ -324,7 +328,7 @@
       <button type="button" class="control secondary text-danger" disabled={busy} onclick={discard}>Confirmar descarte</button>
       <button type="button" class="control secondary" disabled={busy} onclick={() => { confirm = null; }}>Conservar borrador</button>
     {:else}
-      <button type="button" class="control primary save-action" disabled={busy} onclick={() => save()}>
+      <button type="button" class="control primary sheet-save" disabled={busy} onclick={() => save()}>
         {busy ? 'Guardando…' : session.log ? 'Guardar corrección' : 'Guardar y completar'}
       </button>
     {/if}
@@ -332,31 +336,12 @@
 </dialog>
 
 <style>
-  .logger {
-    position: fixed; inset: auto 0 0; margin: 0 auto; width: min(100%, 28rem); color: var(--color-paper);
-    max-width: 100%; height: min(100dvh, 54rem); max-height: 100dvh;
-    border: 1px solid var(--color-outline); overflow: hidden;
-    background: #0e1721; overflow-wrap: anywhere;
-  }
-  .logger[open] { display: flex; flex-direction: column; animation: sheet-in var(--panel-duration) var(--motion-out); }
-  @keyframes sheet-in { from { transform: translateY(1.25rem); opacity: .72; } to { transform: none; opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { .logger[open] { animation: none; } }
-  .logger::backdrop { background: #0000009c; }
-  .logger-header { padding: max(16px, env(safe-area-inset-top)) 20px 18px; min-height: 100px; }
-  .logger-body {
-    display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0;
-    overflow: auto; overscroll-behavior: contain; padding: 20px 20px 12px;
-    border-top: 1px solid var(--color-outline-raised); border-radius: 24px 24px 0 0;
-    background: var(--color-slate-sheet);
-  }
+  .logger-body { display: flex; flex-direction: column; gap: 8px; }
   .logger-body > * { flex: none; }
-  .logger-footer { padding: 0.75rem 20px max(0.75rem, env(safe-area-inset-bottom)); background: var(--color-slate-sheet); }
-  .logger header, .logger-footer { flex-shrink: 0; }
   .logger .secondary { border-color: var(--color-outline-raised); }
-  .save-action { min-height: 56px; padding-block: 6px; line-height: 1.15; }
   .machine {
     display: grid; gap: 12px; grid-template-columns: min(112px, 36%) minmax(0, 1fr);
-    align-items: center; min-height: 116px; padding-bottom: 16px; border-bottom: 1px solid var(--color-rule);
+    align-items: center; min-height: 104px; padding-bottom: 8px;
   }
   .machine-title {
     font-size: 1.625rem; line-height: 1.13; font-weight: 900; letter-spacing: -.04em;
@@ -364,8 +349,8 @@
   }
   .machine-photo { width: 100%; max-height: 104px; object-fit: contain; }
   .photo-placeholder { min-height: 80px; display: grid; place-items: center; padding: 4px; text-align: center; }
-  .series { border-bottom: 1px solid var(--color-rule); min-inline-size: 0; }
-  .series.surface-panel { border-color: var(--color-outline-raised); }
+  .series { min-inline-size: 0; }
+  .series-active { background: var(--color-raised); border-radius: var(--radius-panel); }
   .series-legend {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
     width: 100%; gap: 4px 12px; margin-bottom: 8px; font-weight: 800;
@@ -378,20 +363,17 @@
   }
   .series-value { text-align: end; }
   .series-chevron { grid-column: 3; inline-size: 1rem; block-size: 1rem; color: var(--color-muted-ink); }
-  .comparison { padding: .75rem; border-block-start: 1px solid var(--color-rule); }
+  .series-actions { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .series-options[open] { text-align: end; }
+  .series-options > summary { margin-inline-start: auto; }
+  .series-options > summary span { background: var(--color-raised); }
+  .add-series { color: var(--color-ice); padding-inline: 12px; }
+  .comparison { padding-inline: 12px; }
+  .best-set { margin-top: .75rem; }
   summary.control { display: list-item; padding-inline: 0; text-align: start; cursor: pointer; }
   @media (max-width: 380px) {
-    .logger-header, .logger-body, .logger-footer { padding-inline: 12px; }
-    .logger-header { gap: 6px; padding-block: max(8px, env(safe-area-inset-top)) 8px; min-height: auto; }
-    .logger-header .display-title { font-size: clamp(1.5rem, 10vw, 2.5rem); }
-    .logger-header .control { padding-inline: 6px; }
-    .logger-body { padding-block: 12px; gap: 12px; }
-    .logger-footer { padding-block: 8px max(8px, env(safe-area-inset-bottom)); }
     .machine { grid-template-columns: min(88px, 30%) minmax(0, 1fr); gap: 8px; min-height: auto; padding-bottom: 8px; }
     .machine-title { font-size: 1.125rem; }
     .series-summary { padding: 6px 12px; }
-  }
-  @media (max-height: 26rem) {
-    .logger-footer { max-height: 40dvh; overflow: auto; }
   }
 </style>
