@@ -113,10 +113,10 @@
         onclick={() => picker.click()}>Restaurar JSON</button>
     </div>
   {:else}
-    <section class="grid gap-3 rounded-sheet border border-outline-raised bg-raised p-4" aria-labelledby="preview-title">
+    <section class="restore-preview grid gap-3 rounded-sheet border border-outline-raised bg-raised p-4" aria-labelledby="preview-title">
       <h3 bind:this={heading} id="preview-title" tabindex="-1" class="text-exercise font-semibold">Vista previa de la copia</h3>
       <p class="break-words text-supporting text-muted-ink">{preview.name} · {date.format(new Date(preview.backup.exportedAt))}</p>
-      <table class="w-full text-supporting">
+      <table class="w-full table-fixed text-supporting">
         <caption class="sr-only">Comparación de datos actuales y de la copia</caption>
         <thead><tr><th scope="col" class="text-left">Datos</th><th scope="col">Actual</th><th scope="col">Copia</th></tr></thead>
         <tbody>
@@ -149,6 +149,13 @@
 <a class="control secondary mt-4" href="/">Volver a la rutina</a>
 
 <style>
+  .backup-panel, .restore-preview {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: clamp(8px, 4vw, 16px);
+    overflow-wrap: anywhere;
+  }
+  .restore-preview thead th:first-child { width: 50%; }
+  .restore-preview .control { max-inline-size: 100%; }
   .backup-panel .secondary { border-color: var(--color-outline-raised); }
   .backup-panel .replace { border-color: var(--color-danger); color: var(--color-danger); }
 </style>
