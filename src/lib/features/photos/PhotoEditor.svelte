@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { cropFor, defaultCrop, settingsFor, type CropSettings } from '$lib/domain/photos';
+  import { cropFor, defaultCrop, sameCrop, settingsFor, type CropSettings } from '$lib/domain/photos';
   import type { Crop, Exercise, Photo } from '$lib/domain/types';
   import { normalizePhoto, PhotoInputError } from './processing';
 
@@ -22,6 +22,8 @@
   let error = $state('');
   let alive = true;
   const crop = $derived(selected ? cropFor(selected.width, selected.height, settings) : null);
+  const originalSettings = $derived(original && existing?.crop
+    ? settingsFor(original.width, original.height, existing.crop) : defaultCrop());
 
   onMount(() => {
     const id = existing?.photoId;
@@ -45,7 +47,10 @@
   function stage(photo: Photo, next: CropSettings) {
     selected = photo;
     settings = next;
-    change({ photo, crop: cropFor(photo.width, photo.height, next) });
+    const nextCrop = cropFor(photo.width, photo.height, next);
+    const unmodified = photo.id === original?.id &&
+      sameCrop(nextCrop, cropFor(photo.width, photo.height, originalSettings));
+    change(unmodified ? null : { photo, crop: nextCrop });
   }
 
   function adjust(property: keyof CropSettings, value: string) {
@@ -132,8 +137,7 @@
     </div>
   {:else if original}
     <button class="control secondary justify-self-start" type="button" disabled={busy}
-      onclick={() => original && stage(original, existing?.crop
-        ? settingsFor(original.width, original.height, existing.crop) : defaultCrop())}>Ajustar recorte</button>
+      onclick={() => original && stage(original, originalSettings)}>Ajustar recorte</button>
   {/if}
 </section>
 

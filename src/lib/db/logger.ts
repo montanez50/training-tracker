@@ -151,6 +151,14 @@ export function createLoggerRepository(db: TrackerDatabase, generation?: string)
       });
     },
 
+    async draftExerciseIds(localDate: string, routineWeekday: LoggerKey['routineWeekday']) {
+      if (!isWorkoutDate(localDate) || !isWeekday(routineWeekday)) throw new RangeError('Invalid routine day');
+      const keys = await db.drafts.where('[localDate+routineWeekday+exerciseId]').between(
+        [localDate, routineWeekday, Dexie.minKey], [localDate, routineWeekday, Dexie.maxKey], true, true
+      ).primaryKeys();
+      return keys.map(([, , exerciseId]) => exerciseId);
+    },
+
     async olderDrafts(today: string) {
       return db.transaction('r', db.drafts, db.routineEntries, db.exercises, async () => {
         const drafts = await db.drafts.where('[localDate+routineWeekday+exerciseId]')

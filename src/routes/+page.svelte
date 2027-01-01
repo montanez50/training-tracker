@@ -42,6 +42,7 @@
   let loggerOrigin = $state<DOMRect | undefined>();
   let loggerError = $state('');
   let pastDrafts = $state<{ key: LoggerKey; exercise: Exercise }[]>([]);
+  let currentDrafts = $state<{ date: string; weekday: Weekday; ids: Set<string> } | null>(null);
   let trigger: HTMLElement | null = null;
 
   const db = browser ? createDatabase() : null;
@@ -51,6 +52,8 @@
   const choices = $derived(library.filter((exercise) => !rows.some((row) => row.exercise.id === exercise.id)));
   const dayName = $derived(weekdays[selected - 1].name);
   const nextExerciseId = $derived(rows.find((row) => !row.completed)?.exercise.id);
+  const priorityPhotos = $derived(new Set(rows.filter((row) => row.exercise.thumbnail).slice(0, 3)
+    .map((row) => row.exercise.id)));
 
   $effect(() => {
     const weekday = selected;
@@ -70,6 +73,17 @@
         loaded = true;
       },
       error: () => { failed = true; }
+    });
+    return () => subscription.unsubscribe();
+  });
+
+  $effect(() => {
+    if (!logger) return;
+    const date = today.date;
+    const weekday = selected;
+    const subscription = liveQuery(() => logger.draftExerciseIds(date, weekday)).subscribe({
+      next: (ids) => { currentDrafts = { date, weekday, ids: new Set(ids) }; },
+      error: () => { currentDrafts = null; }
     });
     return () => subscription.unsubscribe();
   });
@@ -242,7 +256,9 @@
   {:else if rows.length === 0 && !editor}
     <div class="surface-panel p-4">
       <p class="font-semibold">No hay ejercicios en esta rutina</p>
-      <p class="mt-1 text-supporting text-muted-ink">Añade un ejercicio o reutiliza uno de otro día.</p>
+      <p class="mt-1 text-supporting text-muted-ink">
+        {choices.length ? 'Añade un ejercicio o usa Elegir existente.' : 'Añade un ejercicio.'}
+      </p>
     </div>
   {/if}
 
@@ -254,6 +270,8 @@
     <ul aria-label={`Ejercicios del ${dayName.toLowerCase()}`} class="grid gap-2">
       {#each rows as row (row.exercise.id)}
         <ExerciseRow {row} editing={editingRoutine} next={!editingRoutine && row.exercise.id === nextExerciseId}
+          resume={currentDrafts?.date === today.date && currentDrafts.weekday === selected && currentDrafts.ids.has(row.exercise.id)}
+          priorityPhoto={priorityPhotos.has(row.exercise.id)}
           disabled={Boolean(editor) || loggerOpening}
           activate={(origin) => {
             if (editingRoutine) open('edit', row);

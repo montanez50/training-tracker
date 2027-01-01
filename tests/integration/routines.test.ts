@@ -4,6 +4,7 @@ import { serialize } from 'node:v8';
 import { test, type TestContext } from 'node:test';
 import { createDatabase } from '../../src/lib/db/schema.ts';
 import { createRoutineRepository } from '../../src/lib/db/routines.ts';
+import { createLoggerRepository } from '../../src/lib/db/logger.ts';
 import { getWorkoutForDate } from '../../src/lib/db/workouts.ts';
 import { localDay } from '../../src/lib/domain/workout-date.ts';
 
@@ -42,6 +43,35 @@ test('reusing an exercise on another day shares identity and preserves per-day t
   assert.deepEqual(monday.map((row) => [row.exercise.id, row.entry.targetReps]), [[id, 10]]);
   assert.deepEqual(tuesday.map((row) => [row.exercise.id, row.entry.targetReps]), [[id, 8]]);
   assert.equal(await db.workouts.count(), 0);
+});
+
+test('only persisted drafts for the selected date and routine identify cards to resume', async (t) => {
+  const { db, routines } = setup(t);
+  const logger = createLoggerRepository(db);
+  const exerciseId = await routines.create(1, machine, targets);
+  const otherId = await routines.create(1, { ...machine, nickname: 'Banco' }, targets);
+  await routines.assign(2, exerciseId, { targetSets: 2, targetReps: 8 });
+  const key = { localDate: '2027-01-05', routineWeekday: 1 as const, exerciseId };
+  const dayIds = () => logger.draftExerciseIds(key.localDate, key.routineWeekday);
+  const session = await logger.read(key);
+  assert.deepEqual(await dayIds(), []);
+  for (const other of [
+    { ...key, routineWeekday: 2 as const },
+    { ...key, localDate: '2027-01-04', exerciseId: otherId },
+    { ...key, localDate: '2027-01-06', exerciseId: otherId }
+  ]) {
+    const { draft } = await logger.read(other);
+    await logger.persistDraft(draft, null);
+  }
+  assert.deepEqual(await dayIds(), []);
+  const revision = await logger.persistDraft(session.draft, session.draftRevision);
+  assert.deepEqual(await dayIds(), [exerciseId]);
+  const older = await logger.olderDrafts(key.localDate);
+  assert.deepEqual(older.map(({ key }) => key), [{ ...key, localDate: '2027-01-04', exerciseId: otherId }]);
+  assert.equal((await logger.read(key)).draftRevision, revision);
+  assert.equal((await routines.readDay(1, key.localDate))[0].completed, false);
+  await logger.discardDraft(key, revision);
+  assert.deepEqual(await dayIds(), []);
 });
 
 test('editing or removing a routine entry preserves the exercise and its history', async (t) => {

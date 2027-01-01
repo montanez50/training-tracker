@@ -30,6 +30,8 @@ Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop t
 
 Use **Elegir existente** beside **+ Añadir** to reuse an exercise from another day. To edit this routine, select **Editar rutina**, tap a card, then select **Listo** to return to logging. The editor uses the same title, scrolling body and anchored save action as the set logger.
 
+In Rutina, **Continuar registro** marks a saved draft for the selected routine and training date. Empty routines offer reuse only when an eligible exercise exists. The exercise editor warns before discarding unsaved changes and requires a name only when there is no photo.
+
 The routine selector shows Monday through Friday. To make up a workout on Saturday, select the missed routine; the session is still recorded on Saturday. Hiding the weekend from the selector does not remove previous workouts.
 
 With a running production preview and a local Playwright driver and Chromium installation, the responsive logger checks can be run separately:

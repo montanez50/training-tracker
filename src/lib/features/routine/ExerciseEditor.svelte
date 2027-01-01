@@ -22,23 +22,56 @@
   let dialog: HTMLDialogElement;
   let heading: HTMLHeadingElement;
   let form: HTMLFormElement;
+  let discardDialog: HTMLDialogElement;
+  let keepButton: HTMLButtonElement;
+  let closeOrigin: HTMLElement | null;
+  let initialFields: string;
   let busy = $state(false);
   let photoBusy = $state(false);
   let selection = $state<Parameters<typeof prepareThumbnail> | null>(null);
   let error = $state('');
+  let nameInvalid = $state(false);
   let confirmRemove = $state(false);
+  const needsName = $derived(!existing?.exercise.photoId && !selection);
   const stepFormat = new Intl.NumberFormat('es', { useGrouping: false, maximumFractionDigits: 3 });
 
   onMount(() => {
+    initialFields = fieldValues();
     dialog.showModal();
     if (mode === 'assign') form.querySelector('select')?.focus();
     else heading.focus();
   });
 
+  function fieldValues() {
+    return JSON.stringify([...new FormData(form)]);
+  }
+
+  function requestClose(origin: HTMLElement | null) {
+    if (busy) return;
+    if (mode === 'assign' || (!selection && !photoBusy && fieldValues() === initialFields)) {
+      cancel();
+      return;
+    }
+    closeOrigin = origin;
+    discardDialog.showModal();
+    keepButton.focus();
+  }
+
+  function keepChanges() {
+    discardDialog.close();
+    (closeOrigin?.isConnected ? closeOrigin : heading).focus();
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (busy || photoBusy) return;
     const data = new FormData(form);
+    const nickname = String(data.get('nickname') ?? '');
+    if (mode !== 'assign' && needsName && !nickname.trim()) {
+      nameInvalid = true;
+      form.querySelector<HTMLInputElement>('[name="nickname"]')?.focus();
+      return;
+    }
     const step = String(data.get('step') ?? '2.5').trim().replace(',', '.');
     const stepMilli = /^\d+(?:\.\d{1,3})?$/.test(step) ? Math.round(Number(step) * 1000) : 0;
     if (!Number.isSafeInteger(stepMilli) || stepMilli <= 0) {
@@ -53,7 +86,7 @@
       await save({
         exerciseId: String(data.get('exerciseId') ?? ''),
         details: {
-          nickname: String(data.get('nickname') ?? ''),
+          nickname,
           setupNotes: String(data.get('notes') ?? ''),
           unit: (data.get('unit') ?? 'kg') as WeightUnit,
           stepMilli
@@ -89,12 +122,16 @@
 </script>
 
 <dialog bind:this={dialog} class="work-sheet" aria-labelledby="editor-title"
-  oncancel={(event) => { event.preventDefault(); if (!busy) cancel(); }}>
+  oncancel={(event) => {
+    event.preventDefault();
+    if (discardDialog.open) return;
+    requestClose(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  }}>
   <header class="sheet-header screen-heading">
     <h2 bind:this={heading} id="editor-title" tabindex="-1" class="display-title condensed-title editor-title">
       {mode === 'assign' ? 'Elegir ejercicio existente' : mode === 'edit' ? 'Editar ejercicio' : 'Añadir ejercicio'}
     </h2>
-    <button class="control quiet" type="button" disabled={busy} onclick={cancel}>Cancelar</button>
+    <button class="control quiet" type="button" disabled={busy} onclick={(event) => requestClose(event.currentTarget)}>Cancelar</button>
   </header>
   <form bind:this={form} id="exercise-form" class="sheet-body" onsubmit={submit}>
     <fieldset disabled={busy} class="grid min-w-0 gap-3">
@@ -109,12 +146,21 @@
         </label>
       {:else}
         <PhotoEditor existing={existing?.exercise ?? null} load={loadPhoto}
-          change={(value) => { selection = value ? [value.photo, value.crop] : null; }}
+          change={(value) => {
+            selection = value ? [value.photo, value.crop] : null;
+            if (value) nameInvalid = false;
+          }}
           processing={(value) => { photoBusy = value; }}
           skip={() => form.querySelector<HTMLInputElement>('[name="nickname"]')?.focus()} />
-        <label>Nombre opcional
-          <input name="nickname" maxlength="80" value={existing?.exercise.nickname ?? ''} />
+        <label>
+          {needsName ? 'Nombre del ejercicio' : 'Nombre opcional'}
+          <input name="nickname" maxlength="80" value={existing?.exercise.nickname ?? ''} aria-required={needsName}
+            aria-invalid={nameInvalid} aria-describedby={nameInvalid ? 'exercise-name-error' : undefined}
+            oninput={() => { nameInvalid = false; }} />
         </label>
+        {#if nameInvalid}
+          <p id="exercise-name-error" role="alert" class="text-supporting text-danger">Introduce un nombre si el ejercicio no tiene foto.</p>
+        {/if}
         <label>Notas de ajuste
           <textarea name="notes" maxlength="500" rows="2" placeholder="Por ejemplo, asiento 4">{existing?.exercise.setupNotes ?? ''}</textarea>
         </label>
@@ -161,6 +207,16 @@
       {busy ? 'Guardando…' : 'Guardar'}
     </button>
   </footer>
+  <dialog bind:this={discardDialog} role="alertdialog" class="discard-dialog surface-panel p-4"
+    aria-labelledby="exercise-discard-title" aria-describedby="exercise-discard-message"
+    oncancel={(event) => { event.preventDefault(); event.stopPropagation(); keepChanges(); }}>
+    <h3 id="exercise-discard-title" class="text-exercise font-semibold">¿Descartar los cambios?</h3>
+    <p id="exercise-discard-message" class="mt-1 text-supporting">Los cambios de este ejercicio no se han guardado.</p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <button bind:this={keepButton} class="control secondary" type="button" onclick={keepChanges}>Conservar cambios</button>
+      <button class="control secondary text-danger" type="button" onclick={cancel}>Descartar cambios</button>
+    </div>
+  </dialog>
 </dialog>
 
 <style>
@@ -171,5 +227,7 @@
     border: 1px solid var(--color-outline-raised); border-radius: var(--radius-control); background: var(--color-ink);
   }
   .secondary { border-color: var(--color-outline-raised); }
+  .discard-dialog { position: fixed; inset: 0; margin: auto; width: min(calc(100% - 2rem), 24rem); }
+  .discard-dialog::backdrop { background: #0000009c; }
   .field-pair { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
 </style>
