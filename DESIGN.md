@@ -19,6 +19,6 @@ Place the weight and repetition steppers side by side at the 390 px reference wi
 
 Place exercise reuse alongside adding, as a muted text action without a background or border at rest. In edit mode, show a pencil on each exercise card instead of duplicating the list; exit edit mode to resume logging. Use a direct toggle badge for the screen preference, without reducing touch areas. Highlight the screen badge only while the lock is held. Keep idle rest presets together in one rail; while running, only the timer and Stop need to be shown.
 
-Load the first three machine photos immediately. Delay later thumbnails until they approach the viewport, preserving their dimensions while they load.
+Prioritize thumbnails in the first three exercise rows. Delay later thumbnails until they approach the viewport, preserving their dimensions while they load.
 
 Keep the rest dock outside the logger. Move focus between the chosen preset and Stop when the user starts or stops a countdown without moving focus elsewhere. The backup comparison and its actions must fit at 320 CSS px with text scaled to 200%. Match the browser theme color to the root canvas.

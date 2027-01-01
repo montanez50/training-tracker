@@ -52,7 +52,7 @@
   const choices = $derived(library.filter((exercise) => !rows.some((row) => row.exercise.id === exercise.id)));
   const dayName = $derived(weekdays[selected - 1].name);
   const nextExerciseId = $derived(rows.find((row) => !row.completed)?.exercise.id);
-  const priorityPhotos = $derived(new Set(rows.filter((row) => row.exercise.thumbnail).slice(0, 3)
+  const priorityPhotos = $derived(new Set(rows.slice(0, 3).filter((row) => row.exercise.thumbnail)
     .map((row) => row.exercise.id)));
 
   $effect(() => {

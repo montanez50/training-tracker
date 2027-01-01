@@ -195,11 +195,11 @@ scenario('name is required only without a photo; a staged photo is preserved or 
   assert.equal(await row.getByRole('img').count(), 1);
 });
 
-scenario('first three machine photos stay eager and distant thumbnails opt into native lazy loading', async (page, button) => {
+scenario('leading rows load eagerly without promoting a distant thumbnail past photo-less rows', async (page, button) => {
   for (let index = 0; index < 26; index++) {
     await button('Añadir ejercicio').click();
     await nickname(page).fill(`Máquina ${index}`);
-    if ([1, 2, 3, 25].includes(index)) await addPhoto(page);
+    if ([0, 2, 14, 25].includes(index)) await addPhoto(page);
     await button('Guardar').click();
     await button(`Registrar series de Máquina ${index}`).waitFor();
   }
@@ -208,15 +208,20 @@ scenario('first three machine photos stay eager and distant thumbnails opt into 
   await revisit.goto(url);
   await revisit.getByRole('button', { name: 'Lunes', exact: true }).click();
   const photos = revisit.getByRole('img', { name: 'Foto de la máquina' });
+  const mixed = revisit.getByRole('button', { name: 'Registrar series de Máquina 14', exact: true }).getByRole('img');
   const distant = revisit.getByRole('button', { name: 'Registrar series de Máquina 25', exact: true }).getByRole('img');
   await distant.waitFor();
   assert.deepEqual(await photos.evaluateAll((images) => images.map((img) => [img.loading, img.width, img.height])),
-    [['eager', 96, 80], ['eager', 96, 80], ['eager', 96, 80], ['lazy', 96, 80]]);
+    [['eager', 96, 80], ['eager', 96, 80], ['lazy', 96, 80], ['lazy', 96, 80]]);
+  assert.deepEqual(await mixed.evaluate((img) => [img.hasAttribute('src'), img.naturalWidth]), [false, 0]);
   const before = await distant.evaluate((img) => ({
     distance: img.getBoundingClientRect().top - innerHeight, naturalWidth: img.naturalWidth
   }));
   assert.ok(before.distance > 0, JSON.stringify(before));
   assert.equal(before.naturalWidth, 0, JSON.stringify(before));
   await distant.scrollIntoViewIfNeeded();
-  await revisit.waitForFunction(() => document.querySelector('img[loading=lazy]')?.naturalWidth > 0);
+  await revisit.waitForFunction(() => {
+    const row = document.querySelector('button[aria-label="Registrar series de Máquina 25"]');
+    return row?.querySelector('img')?.naturalWidth > 0;
+  });
 });
