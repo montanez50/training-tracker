@@ -66,8 +66,9 @@ test('generated navigation fallback uses precached local assets and only handles
   assert.equal(navigation.url, '200.html');
   assert.ok(precached.has(navigation.url));
   const allows = (url) => navigation.options.allowlist.some((pattern) => pattern.test(url));
-  for (const url of ['/', '/?source=icon', '/settings', '/settings/', '/settings?from=offline']) assert.ok(allows(url), url);
-  for (const url of ['/settings-old', '/settings/extra', '/_app/missing.js', '/api/typo']) assert.ok(!allows(url), url);
+  for (const url of ['/', '/?source=icon', '/settings', '/settings/', '/settings?from=offline',
+    '/reports', '/reports/', '/reports?from=offline']) assert.ok(allows(url), url);
+  for (const url of ['/settings-old', '/settings/extra', '/reports/extra', '/_app/missing.js', '/api/typo']) assert.ok(!allows(url), url);
   const references = [...html.matchAll(/(?:href=|import\()"([^"]+)"/g)].map((match) => match[1]);
   for (const url of [...references, ...JSON.parse(manifestText).icons.map(({ src }) => src), '/manifest.webmanifest']) {
     assert.match(url, /^\/(?!\/)/);

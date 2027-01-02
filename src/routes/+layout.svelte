@@ -1,5 +1,6 @@
 <script lang="ts">
   import '../app.css';
+  import { page } from '$app/state';
   import { onMount, setContext } from 'svelte';
   import { liveQuery } from 'dexie';
   import { createDatabase } from '$lib/db/schema';
@@ -127,7 +128,7 @@
 </svelte:head>
 
 <a class="skip-link" href="#main-content">Ir al contenido</a>
-<div class="shell flex min-h-dvh flex-col">
+<div class={['shell flex min-h-dvh flex-col', page.route.id === '/reports' && 'reports-shell']}>
   <main id="main-content" tabindex="-1" class="grow">
     {#if dataReplaced}
       <aside class="notice" aria-label="Datos locales">
@@ -147,6 +148,7 @@
       </button>
     </aside>
   {/if}
+  {#if page.route.id !== '/reports'}
   <div class="screen-utilities">
     <div class="offline-status text-supporting text-muted-ink" role="status">
       {#if registrationFailed}
@@ -160,9 +162,11 @@
   {#if wakeError}<p class="text-supporting text-danger" role="alert">{wakeError}</p>{/if}
   <RestBar {view} disabled={!ready || timerBusy} error={restError}
     start={(duration) => void changeTimer(duration)} stop={() => void changeTimer()} />
+  {/if}
 </div>
 
 <style>
+  .reports-shell { padding: 0; }
   .screen-utilities {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 0 8px; margin-top: 12px; overflow-wrap: anywhere;

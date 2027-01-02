@@ -18,7 +18,7 @@ createServer(async (request, response) => {
       response.writeHead(404).end();
       return;
     }
-    const file = new URL(/^\/(?:settings\/?)?$/.test(pathname) ? '200.html' : `.${pathname}`, output);
+    const file = new URL(/^\/(?:(?:settings|reports)\/?)?$/.test(pathname) ? '200.html' : `.${pathname}`, output);
     if (!file.href.startsWith(output.href) || !(await stat(file)).isFile()) {
       response.writeHead(404).end();
       return;

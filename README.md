@@ -20,7 +20,9 @@ npm test
 npm run preview
 ```
 
-Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop the preview and open `/settings` or reload `/`. Use the same origin so the browser can reach its local service worker and IndexedDB. Choose another test port with `PORT=4174 npm run preview`; browser storage is separate for each port.
+Open `http://127.0.0.1:4173`. Wait for **Disponible sin conexión**, then stop the preview and open `/settings` or `/reports`, or reload `/`. Use the same origin so the browser can reach its local service worker and IndexedDB. Choose another test port with `PORT=4174 npm run preview`; browser storage is separate for each port.
+
+Open **Reportes** from **Rutina** to review saved training dates and reveal the sets for a selected day. **Opciones de reportes** changes the month or the device’s weekly goal (three days by default). Streaks use the current goal for all weeks and count real dates, not assigned routine days or drafts. Exercise progress shows the best saved set per session for the chosen period and unit. Reports use existing history; the goal is a device preference and is not included in JSON backups.
 
 ## Verify set logging
 
@@ -61,7 +63,7 @@ Choose **Restaurar JSON** to validate a copy and compare its counts with your cu
 
 ## Static hosting
 
-Serve `build/` at the root of an HTTPS origin. Serve `/200.html` as an ordinary file and rewrite navigation to `/` and `/settings` to that file when no asset matches. Do not rewrite missing JS, CSS, or worker assets to HTML. Serve `sw.js` with revalidation rather than a long-lived cache.
+Serve `build/` at the root of an HTTPS origin. Serve `/200.html` as an ordinary file and rewrite navigation to `/`, `/settings`, and `/reports` to that file when no asset matches. Do not rewrite missing JS, CSS, or worker assets to HTML. Serve `sw.js` with revalidation rather than a long-lived cache.
 
 See [PRODUCT.md](PRODUCT.md) for scope and [DESIGN.md](DESIGN.md) for the theme.
 

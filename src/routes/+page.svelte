@@ -203,6 +203,7 @@
 <header class="screen-heading routine-header">
   <h1 class="condensed-title">Rutina</h1>
   <nav aria-label="Navegación principal">
+    <a class="control quiet reports-link" href="/reports">Reportes</a>
     <a class="control quiet settings-link" href="/settings" aria-label="Ajustes" title="Ajustes">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"
         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -313,6 +314,8 @@
 
 <style>
   .routine-header { padding-block: 8px 12px; }
+  .routine-header nav { display: flex; align-items: center; }
+  .reports-link { min-height: 48px; color: var(--color-muted-ink); }
   .routine-header time { display: inline-block; }
   .routine-header time::first-letter { text-transform: uppercase; }
   .settings-link { min-width: 48px; min-height: 48px; }
